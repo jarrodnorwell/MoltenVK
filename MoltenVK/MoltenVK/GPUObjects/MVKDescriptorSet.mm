@@ -606,7 +606,7 @@ MVKDescriptorSetLayout* MVKDescriptorSetLayout::Create(MVKDevice* device, const 
 	MVKArgumentBufferMode argBufMode = pickArgumentBufferMode(device, pCreateInfo);
 #if MVK_USE_EXTENDED_FEATURES
 	if (argBufMode == MVKArgumentBufferMode::Off && exceedsDirectBindings(pCreateInfo))
-		MVKLogWarn("A descriptor set layout has more textures or samplers in one shader stage than Metal can bind directly, and Metal argument buffers are %s. Shaders that use them all will fail to compile.",
+		device->reportMessage(MVK_CONFIG_LOG_LEVEL_WARNING, "A descriptor set layout has more textures or samplers in one shader stage than Metal can bind directly, and Metal argument buffers are %s. Shaders that use them all will fail to compile.",
 				   device->getPhysicalDevice()->isUsingMetalArgumentBuffers() ? "not supported for this layout" : "disabled or not supported");
 #endif
 
