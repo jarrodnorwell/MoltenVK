@@ -47,7 +47,7 @@ using namespace SPIRV_CROSS_NAMESPACE;
 #pragma mark - MVKPipelineLayout
 
 bool MVKPipelineLayout::stageUsesPushConstants(MVKShaderStage stage) const {
-	return mvkIsAnyFlagEnabled(_pushConstantStages, mvkVkShaderStageFlagBitsFromMVKShaderStage(stage));
+	return mvkIsAnyFlagEnabled(_pushConstantStages, mvkVkShaderStageFlagsFromMVKShaderStage(stage));
 }
 
 /** Gets the layout for use with the Metal binding API (rather than argument buffers). */
@@ -187,7 +187,7 @@ void MVKPipelineLayout::populateShaderConversionConfig(SPIRVToMSLConversionConfi
 			MVKShaderStageResourceBinding resCount = desc.totalResourceCount();
 			for (uint32_t i = 0; i < kMVKShaderStageCount; i++) {
 				auto stage = static_cast<MVKShaderStage>(i);
-				bool used = mvkIsAnyFlagEnabled(desc.stageFlags, mvkVkShaderStageFlagBitsFromMVKShaderStage(stage));
+				bool used = mvkIsAnyFlagEnabled(desc.stageFlags, mvkVkShaderStageFlagsFromMVKShaderStage(stage));
 				if (argbuf) {
 					binding.stages[stage].textureIndex = argBufResIdx;
 					binding.stages[stage].bufferIndex = argBufResIdx + resCount.textureIndex;
@@ -270,6 +270,9 @@ void MVKPipelineLayout::populateBindOperations(MVKPipelineBindScript& script, co
 		if (mslBinding.resourceBinding.stage != execModel || !mslBinding.outIsUsedByShader) { continue; }
 		uint32_t set = mslBinding.resourceBinding.desc_set;
 		uint32_t binding = mslBinding.resourceBinding.binding;
+#if MVK_USE_EXTENDED_FEATURES
+		if (set == kSPIRVGeometryDescSet) { continue; }		// Bound during each draw
+#endif
 		if (set >= _descriptorSetLayouts.size()) { assert(set == kPushConstDescSet); continue; }
 		// Aux buffers are always allocated out of the same buffer as the descriptor set itself, so they'll already be resident
 		if (binding == kBufferSizeBufferBinding) { continue; }
@@ -457,6 +460,9 @@ static void populateResourceUsage(MVKPipelineStageResourceInfo& dst, SPIRVToMSLC
 			dst.implicitBuffers.needed.add(MVKImplicitBuffer::PushConstant);
 			continue;
 		}
+#if MVK_USE_EXTENDED_FEATURES
+		if (binding.resourceBinding.desc_set == kSPIRVGeometryDescSet) { continue; }	// Bound during each draw
+#endif
 		assert(binding.resourceBinding.desc_set < kMVKMaxDescriptorSetCount);
 		isUsed[binding.resourceBinding.desc_set] = true;
 		if (isArgBuf[binding.resourceBinding.desc_set])
@@ -626,6 +632,24 @@ static MVKShaderModule* getOrCreateShaderModule(MVKDevice* device, const VkPipel
 	return pCreateInfo ? (MVKShaderModule*)pCreateInfo->module : nullptr;
 }
 
+#if MVK_USE_EXTENDED_FEATURES
+// Returns whether the entry point declares that it writes to transform feedback buffers.
+static bool usesTransformFeedback(const vector<uint32_t>& spirv, const char* entryPointName) {
+	uint32_t entryPointID = 0;
+	for (size_t i = 5; i < spirv.size(); ) {
+		uint32_t wordCount = spirv[i] >> 16;
+		uint32_t opCode = spirv[i] & 0xFFFF;
+		if (wordCount == 0 || i + wordCount > spirv.size() || opCode == spv::OpFunction) { break; }
+		if (opCode == spv::OpEntryPoint && strncmp((const char*)&spirv[i + 3], entryPointName, (wordCount - 3) * sizeof(uint32_t)) == 0) {
+			entryPointID = spirv[i + 2];
+		}
+		if (opCode == spv::OpExecutionMode && spirv[i + 1] == entryPointID && spirv[i + 2] == spv::ExecutionModeXfb) { return true; }
+		i += wordCount;
+	}
+	return false;
+}
+#endif
+
 static MVKRenderStateFlags getRenderStateFlags(VkDynamicState vk) {
 	switch (vk) {
 		case VK_DYNAMIC_STATE_BLEND_CONSTANTS:             return MVKRenderStateFlag::BlendConstants;
@@ -704,9 +728,17 @@ static bool usesConstantColor(MVKRenderStateFlags dynamic, const VkPipelineColor
 MVKGraphicsPipeline::MVKGraphicsPipeline(MVKDevice* device,
 										 MVKPipelineCache* pipelineCache,
 										 MVKPipeline* parent,
-										 const VkGraphicsPipelineCreateInfo* pCreateInfo) :
+										 const VkGraphicsPipelineCreateInfo* pCreateInfo
+#if MVK_USE_EXTENDED_FEATURES
+										 , bool isTransformFeedbackOnly
+#endif
+										 ) :
 	MVKPipeline(device, pipelineCache, (MVKPipelineLayout*)pCreateInfo->layout, getPipelineCreateFlags(pCreateInfo), parent)
 {
+#if MVK_USE_EXTENDED_FEATURES
+	_isTransformFeedbackOnly = isTransformFeedbackOnly;
+#endif
+
 	// Extract dynamic state first, as it can affect many configurations.
 	initDynamicState(pCreateInfo);
 
@@ -732,6 +764,10 @@ MVKGraphicsPipeline::MVKGraphicsPipeline(MVKDevice* device,
 				break;
 		}
 	}
+
+#if MVK_USE_EXTENDED_FEATURES
+	if (_isTransformFeedbackOnly) { pFeedbackInfo = nullptr; }	// The enclosing pipeline provides the feedback
+#endif
 
 	warnIfUnsupportedRobustnessEnabled(this, pCreateInfo);
 
@@ -759,6 +795,10 @@ MVKGraphicsPipeline::MVKGraphicsPipeline(MVKDevice* device,
 	VkPipelineCreationFeedback* pTessCtlFB = nullptr;
 	VkPipelineCreationFeedback* pTessEvalFB = nullptr;
 	VkPipelineCreationFeedback* pFragmentFB = nullptr;
+#if MVK_USE_EXTENDED_FEATURES
+	const VkPipelineShaderStageCreateInfo* pGeometrySS = nullptr;
+	VkPipelineCreationFeedback* pGeometryFB = nullptr;
+#endif
 	for (uint32_t i = 0; i < pCreateInfo->stageCount; i++) {
 		const auto* pSS = &pCreateInfo->pStages[i];
 		switch (pSS->stage) {
@@ -780,6 +820,14 @@ MVKGraphicsPipeline::MVKGraphicsPipeline(MVKDevice* device,
 					pTessEvalFB = &pFeedbackInfo->pPipelineStageCreationFeedbacks[i];
 				}
 				break;
+#if MVK_USE_EXTENDED_FEATURES
+			case VK_SHADER_STAGE_GEOMETRY_BIT:
+				pGeometrySS = pSS;
+				if (pFeedbackInfo && pFeedbackInfo->pPipelineStageCreationFeedbacks) {
+					pGeometryFB = &pFeedbackInfo->pPipelineStageCreationFeedbacks[i];
+				}
+				break;
+#endif
 			case VK_SHADER_STAGE_FRAGMENT_BIT:
 				pFragmentSS = pSS;
 				if (pFeedbackInfo && pFeedbackInfo->pPipelineStageCreationFeedbacks) {
@@ -817,6 +865,15 @@ MVKGraphicsPipeline::MVKGraphicsPipeline(MVKDevice* device,
 			return;
 		}
 	}
+
+#if MVK_USE_EXTENDED_FEATURES
+	if (pGeometrySS || _isTransformFeedbackOnly) {
+		if ( !initGeometryShaders(pCreateInfo, pVertexSS, pGeometrySS, pFragmentSS) ) {
+			_hasValidMTLPipelineStates = false;
+			return;
+		}
+	}
+#endif
 
 	// Tessellation - must ignore allowed bad pTessellationState pointer if not tess pipeline
 	_outputControlPointCount = reflectData.numControlPoints;
@@ -862,8 +919,36 @@ MVKGraphicsPipeline::MVKGraphicsPipeline(MVKDevice* device,
 	}
 
 	// Render pipeline state. Do this as early as possible, to fail fast if pipeline requires a fail on cache-miss.
+#if MVK_USE_EXTENDED_FEATURES
+	if (_isGeometryPipeline) {
+		uint64_t pipelineStart = pPipelineFB ? mvkGetTimestamp() : 0;
+		initGeometryPipelineStates(pCreateInfo, pVertexSS, pVertexFB, pGeometrySS, pGeometryFB, pFragmentSS, pFragmentFB);
+		if (pPipelineFB) {
+			if (_hasValidMTLPipelineStates) { mvkEnableFlags(pPipelineFB->flags, VK_PIPELINE_CREATION_FEEDBACK_VALID_BIT); }
+			pPipelineFB->duration = mvkGetElapsedNanoseconds(pipelineStart);
+		}
+	} else
+#endif
 	initMTLRenderPipelineState(pCreateInfo, reflectData, pPipelineFB, pVertexSS, pVertexFB, pTessCtlSS, pTessCtlFB, pTessEvalSS, pTessEvalFB, pFragmentSS, pFragmentFB);
 	if ( !_hasValidMTLPipelineStates ) { return; }
+
+#if MVK_USE_EXTENDED_FEATURES
+	// If the vertex shader writes to transform feedback, create a pipeline to capture it.
+	if ( !_isGeometryPipeline && _vertexModule && getEnabledTransformFeedbackFeatures().transformFeedback ) {
+		if (_isTessellationPipeline) {
+			if (usesTransformFeedback(_tessEvalModule->getSPIRV(), pTessEvalSS->pName)) {
+				reportWarning(VK_ERROR_FEATURE_NOT_PRESENT, "Metal does not support capturing the output of a tessellation evaluation shader with transform feedback.");
+			}
+		} else if (usesTransformFeedback(_vertexModule->getSPIRV(), pVertexSS->pName)) {
+			_transformFeedbackPipeline = new MVKGraphicsPipeline(device, pipelineCache, this, pCreateInfo, true);
+			if (_transformFeedbackPipeline->getConfigurationResult() != VK_SUCCESS) {
+				setConfigurationResult(_transformFeedbackPipeline->getConfigurationResult());
+				_hasValidMTLPipelineStates = false;
+				return;
+			}
+		}
+	}
+#endif
 
 	// Blending - must ignore allowed bad pColorBlendState pointer if rasterization disabled or no color attachments
 	if (_isRasterizingColor && pCreateInfo->pColorBlendState) {
@@ -879,10 +964,29 @@ MVKGraphicsPipeline::MVKGraphicsPipeline(MVKDevice* device,
 	}
 
 	_staticStateData.primitiveType = mvkMTLPrimitiveTypeFromVkPrimitiveTopology(_vkPrimitiveTopology);
+#if MVK_USE_EXTENDED_FEATURES
+	_staticStateData.vkPrimitiveTopology = _vkPrimitiveTopology;
+	if (_isGeometryPipeline) {
+		// Once it has passed through the geometry shader, the primitive type is fixed. Keep track of
+		// whether the input topology is dynamic separately, because it only affects the geometry stage.
+		switch (_geometryLayout.outputVertexCount) {
+			case 1:  _staticStateData.primitiveType = MTLPrimitiveTypePoint; break;
+			case 2:  _staticStateData.primitiveType = MTLPrimitiveTypeLine; break;
+			default: _staticStateData.primitiveType = MTLPrimitiveTypeTriangle; break;
+		}
+		_hasDynamicInputTopology = _dynamicStateFlags.has(MVKRenderStateFlag::PrimitiveTopology);
+		_dynamicStateFlags.remove(MVKRenderStateFlag::PrimitiveTopology);
+	}
+#endif
 	_staticStateData.enable.set(MVKRenderStateEnableFlag::PrimitiveRestart, primitiveRestart);
 
+#if MVK_USE_EXTENDED_FEATURES
+	if (!_isGeometryPipeline)		// The geometry stage handles primitive restart itself
+#endif
 #if MVK_USE_METAL_PRIVATE_API
 	if (!getMVKConfig().useMetalPrivateAPI) {
+#else
+	{
 #endif
 		// In Metal, primitive restart cannot be disabled, so issue a warning if the app
 		// has disabled it statically, or indicates that it might do so dynamically.
@@ -898,9 +1002,7 @@ MVKGraphicsPipeline::MVKGraphicsPipeline(MVKDevice* device,
 			  _dynamicStateFlags.has(MVKRenderStateFlag::PrimitiveTopology))) {
 			reportWarning(VK_ERROR_FEATURE_NOT_PRESENT, "Metal does not support disabling primitive restart.");
 		}
-#if MVK_USE_METAL_PRIVATE_API
 	}
-#endif
 
 	// Must run after _isRasterizing and _dynamicState are populated
 	initSampleLocations(pCreateInfo);
@@ -1722,7 +1824,11 @@ bool MVKGraphicsPipeline::addVertexInputToPipeline(T* inputDesc,
 				vbDesc.stepRate = 0;
 			} else {
 				vbDesc.stride = isVtxStrideStatic ? pVKVB->stride : MTLBufferLayoutStrideDynamic;
-				vbDesc.stepFunction = (decltype(vbDesc.stepFunction))mvkMTLStepFunctionFromVkVertexInputRate(pVKVB->inputRate, isTessellationPipeline());
+				vbDesc.stepFunction = (decltype(vbDesc.stepFunction))mvkMTLStepFunctionFromVkVertexInputRate(pVKVB->inputRate,
+#if MVK_USE_EXTENDED_FEATURES
+																												  isGeometryPipeline() ||
+#endif
+																												  isTessellationPipeline());
 				vbDesc.stepRate = 1;
 			}
         }
@@ -2066,6 +2172,10 @@ void MVKGraphicsPipeline::initShaderConversionConfig(SPIRVToMSLConversionConfigu
 				_stageResources[stage].implicitBuffers.ids[MVKImplicitBuffer::ViewRange] = extra;
 				_stageResources[stage].implicitBuffers.ids[MVKImplicitBuffer::Index]     = extra;
 				_stageResources[stage].implicitBuffers.ids[MVKImplicitBuffer::DrawId]    = getImplicitBufferIndex(stage, 5);
+#if MVK_USE_EXTENDED_FEATURES
+				// Only used when the vertex shader feeds a geometry shader.
+				_stageResources[stage].implicitBuffers.ids[MVKImplicitBuffer::IndirectParams] = getImplicitBufferIndex(stage, 6);
+#endif
 				break;
 			case kMVKShaderStageFragment:
 				_stageResources[stage].implicitBuffers.ids[MVKImplicitBuffer::ViewRange] = extra;
@@ -2280,9 +2390,15 @@ bool MVKGraphicsPipeline::isRenderingPoints() {
 
 // We disable rasterization if either static rasterizerDiscard is enabled or the static cull mode dictates it.
 bool MVKGraphicsPipeline::isRasterizationDisabled(const VkGraphicsPipelineCreateInfo* pCreateInfo) {
+#if MVK_USE_EXTENDED_FEATURES
+	if (_isTransformFeedbackOnly) { return true; }
+#endif
 	if (!_dynamicStateFlags.has(MVKRenderStateFlag::RasterizerDiscardEnable) && pCreateInfo->pRasterizationState->rasterizerDiscardEnable)
 		return true;
 	if (!_dynamicStateFlags.has(MVKRenderStateFlag::CullMode) && pCreateInfo->pRasterizationState->cullMode == VK_CULL_MODE_FRONT_AND_BACK)
+#if MVK_USE_EXTENDED_FEATURES
+		if (_isGeometryPipeline) { return _geometryLayout.outputVertexCount == 3; } else
+#endif
 		return pCreateInfo->pInputAssemblyState && mvkMTLPrimitiveTopologyClassFromVkPrimitiveTopology(pCreateInfo->pInputAssemblyState->topology) == MTLPrimitiveTopologyClassTriangle;
 	return false;
 }
@@ -2321,6 +2437,279 @@ MVKMTLFunction MVKGraphicsPipeline::getMTLFunction(SPIRVToMSLConversionConfigura
 	return func;
 }
 
+#if MVK_USE_EXTENDED_FEATURES
+
+#pragma mark Geometry shaders
+
+static MVKShaderModule* createShaderModule(MVKDevice* device, const vector<uint32_t>& spirv) {
+	VkShaderModuleCreateInfo createInfo = {
+		.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
+		.codeSize = spirv.size() * sizeof(uint32_t),
+		.pCode = spirv.data(),
+	};
+	return new MVKShaderModule(device, &createInfo);
+}
+
+bool MVKGraphicsPipeline::replaceShaderModule(MVKShaderModule*& shaderModule, bool& ownsShaderModule, const vector<uint32_t>& spirv) {
+	if (ownsShaderModule) { delete shaderModule; }
+	shaderModule = createShaderModule(_device, spirv);
+	ownsShaderModule = true;
+	if (shaderModule->getConfigurationResult() != VK_SUCCESS) {
+		setConfigurationResult(shaderModule->getConfigurationResult());
+		return false;
+	}
+	return true;
+}
+
+// Replaces the shader modules with versions that exchange data through buffers.
+// The geometry kernel takes the place of the tessellation control shader, and the
+// generated vertex shader used for rasterization takes the place of the evaluation shader.
+bool MVKGraphicsPipeline::initGeometryShaders(const VkGraphicsPipelineCreateInfo* pCreateInfo,
+											  const VkPipelineShaderStageCreateInfo* pVertexSS,
+											  const VkPipelineShaderStageCreateInfo* pGeometrySS,
+											  const VkPipelineShaderStageCreateInfo* pFragmentSS) {
+	if (_isTessellationPipeline) {
+		setConfigurationResult(reportError(VK_ERROR_FEATURE_NOT_PRESENT, "Metal does not allow the output of tessellation to be passed to a geometry shader."));
+		return false;
+	}
+	if (mvkIsMultiview(getRenderingCreateInfo(pCreateInfo)->viewMask)) {
+		setConfigurationResult(reportError(VK_ERROR_FEATURE_NOT_PRESENT, "Geometry shaders are not supported in a multiview render pass."));
+		return false;
+	}
+
+	string errorLog;
+	vector<uint32_t> spirv;
+	if ( !mvk::getVertexLayout(_vertexModule->getSPIRV(), pVertexSS->pName, _vertexLayout, errorLog) ||
+		 !lowerVertexShader(_vertexModule->getSPIRV(), pVertexSS->pName, _vertexLayout, spirv, errorLog) ) {
+		setConfigurationResult(reportError(VK_ERROR_INITIALIZATION_FAILED, "Failed to convert vertex shader for use with a geometry shader: %s", errorLog.c_str()));
+		return false;
+	}
+	if ( !replaceShaderModule(_vertexModule, _ownsVertexModule, spirv) ) { return false; }
+
+	spirv.clear();
+	if (pGeometrySS) {
+		bool ownsGeometryModule = false;
+		MVKShaderModule* geometryModule = getOrCreateShaderModule(_device, pGeometrySS, ownsGeometryModule);
+		warnIfUnsupportedRobustnessEnabled(this, pGeometrySS);
+		bool wasLowered = lowerGeometryShader(geometryModule->getSPIRV(), pGeometrySS->pName, _vertexLayout, _geometryLayout, spirv, errorLog);
+		if (ownsGeometryModule) { delete geometryModule; }
+		if ( !wasLowered ) {
+			setConfigurationResult(reportError(VK_ERROR_INITIALIZATION_FAILED, "Failed to convert geometry shader: %s", errorLog.c_str()));
+			return false;
+		}
+	} else {
+		uint32_t vertexCount = 3;
+		if (pCreateInfo->pInputAssemblyState) {
+			switch (pCreateInfo->pInputAssemblyState->topology) {
+				case VK_PRIMITIVE_TOPOLOGY_POINT_LIST:
+					vertexCount = 1;
+					break;
+				case VK_PRIMITIVE_TOPOLOGY_LINE_LIST:
+				case VK_PRIMITIVE_TOPOLOGY_LINE_STRIP:
+					vertexCount = 2;
+					break;
+				case VK_PRIMITIVE_TOPOLOGY_LINE_LIST_WITH_ADJACENCY:
+				case VK_PRIMITIVE_TOPOLOGY_LINE_STRIP_WITH_ADJACENCY:
+				case VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST_WITH_ADJACENCY:
+				case VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP_WITH_ADJACENCY:
+					setConfigurationResult(reportError(VK_ERROR_FEATURE_NOT_PRESENT, "Transform feedback of a topology with adjacency requires a geometry shader."));
+					return false;
+				default:
+					break;
+			}
+		}
+		makePassThroughGeometryShader(_vertexLayout, vertexCount, _geometryLayout, spirv);
+	}
+	if ( !replaceShaderModule(_tessCtlModule, _ownsTessCtlModule, spirv) ) { return false; }
+
+	// Metal vertex functions cannot output the primitive ID, so pass it to the fragment shader as a varying.
+	int32_t primitiveIDLocation = -1;
+	if (pFragmentSS && _geometryLayout.writes(spv::BuiltInPrimitiveId)) {
+		spirv.clear();
+		primitiveIDLocation = lowerFragmentPrimitiveID(_fragmentModule->getSPIRV(), pFragmentSS->pName, _geometryLayout, spirv);
+		if (primitiveIDLocation >= 0 && !replaceShaderModule(_fragmentModule, _ownsFragmentModule, spirv)) { return false; }
+	}
+
+	spirv.clear();
+	makeRasterVertexShader(_geometryLayout, primitiveIDLocation, spirv);
+	if ( !replaceShaderModule(_tessEvalModule, _ownsTessEvalModule, spirv) ) { return false; }
+
+	// Rasterization now depends on the primitives output by the geometry shader, instead of the input topology.
+	_isGeometryPipeline = true;
+	switch (_geometryLayout.outputVertexCount) {
+		case 1:  _primitiveTopologyClass = MTLPrimitiveTopologyClassPoint; break;
+		case 2:  _primitiveTopologyClass = MTLPrimitiveTopologyClassLine; break;
+		default: _primitiveTopologyClass = MTLPrimitiveTopologyClassTriangle; break;
+	}
+	if (!_dynamicStateFlags.has(MVKRenderStateFlag::PolygonMode) && pCreateInfo->pRasterizationState->polygonMode == VK_POLYGON_MODE_POINT) {
+		_primitiveTopologyClass = MTLPrimitiveTopologyClassPoint;
+	}
+	_isRasterizing = !isRasterizationDisabled(pCreateInfo);
+	_isRasterizingColor = _isRasterizing && mvkHasColorAttachments(getRenderingCreateInfo(pCreateInfo));
+	return true;
+}
+
+static void removeResourceBindings(SPIRVToMSLConversionConfiguration& shaderConfig, spv::ExecutionModel stage) {
+	auto& rbs = shaderConfig.resourceBindings;
+	rbs.erase(remove_if(rbs.begin(), rbs.end(), [=](auto& rb) { return rb.resourceBinding.stage == stage; }), rbs.end());
+	auto& dbs = shaderConfig.dynamicBufferDescriptors;
+	dbs.erase(remove_if(dbs.begin(), dbs.end(), [=](auto& db) { return db.stage == stage; }), dbs.end());
+}
+
+static void addGeometryResourceBinding(SPIRVToMSLConversionConfiguration& shaderConfig, spv::ExecutionModel stage,
+									   SPIRVGeometryBinding binding, uint32_t mtlIndex) {
+	mvk::MSLResourceBinding rb;
+	rb.resourceBinding.stage = stage;
+	rb.resourceBinding.basetype = SPIRType::Void;
+	rb.resourceBinding.desc_set = kSPIRVGeometryDescSet;
+	rb.resourceBinding.binding = binding;
+	rb.resourceBinding.count = 1;
+	rb.resourceBinding.msl_buffer = mtlIndex;
+	shaderConfig.resourceBindings.push_back(rb);
+}
+
+void MVKGraphicsPipeline::initGeometryPipelineStates(const VkGraphicsPipelineCreateInfo* pCreateInfo,
+													 const VkPipelineShaderStageCreateInfo* pVertexSS, VkPipelineCreationFeedback* pVertexFB,
+													 const VkPipelineShaderStageCreateInfo* pGeometrySS, VkPipelineCreationFeedback* pGeometryFB,
+													 const VkPipelineShaderStageCreateInfo* pFragmentSS, VkPipelineCreationFeedback* pFragmentFB) {
+	bool isOK = false;
+	@autoreleasepool {
+		SPIRVToMSLConversionConfiguration shaderConfig;
+		initShaderConversionConfig(shaderConfig, pCreateInfo, SPIRVTessReflectionData());
+		SPIRVToMSLConversionConfiguration geometryConfig = shaderConfig;
+		SPIRVToMSLConversionConfiguration rasterConfig = shaderConfig;
+		NSString* debugName = ((MVKPipelineLayout*)pCreateInfo->layout)->getDebugName();
+
+		// Vertex kernel
+		MTLComputePipelineDescriptor* vtxPLDesc = [[MTLComputePipelineDescriptor new] autorelease];
+		auto& vtxBuffers = _stageResources[kMVKShaderStageVertex].implicitBuffers;
+		vtxBuffers.needed.addAll({ MVKImplicitBuffer::IndirectParams, MVKImplicitBuffer::Output });
+		addGeometryResourceBinding(shaderConfig, spv::ExecutionModelVertex, kSPIRVGeometryBindingParams, vtxBuffers.ids[MVKImplicitBuffer::IndirectParams]);
+		addGeometryResourceBinding(shaderConfig, spv::ExecutionModelVertex, kSPIRVGeometryBindingVertices, vtxBuffers.ids[MVKImplicitBuffer::Output]);
+		MVKMTLFunction vtxFunctions[3] = {};
+		SPIRVShaderInputs noInputs;
+		isOK = addVertexShaderToPipeline(vtxPLDesc, pCreateInfo, shaderConfig, noInputs, pVertexSS, pVertexFB, vtxFunctions);
+		if (isOK) {
+			vtxPLDesc.stageInputDescriptor = [MTLStageInputOutputDescriptor stageInputOutputDescriptor];
+			isOK = addVertexInputToPipeline(vtxPLDesc.stageInputDescriptor, pCreateInfo->pVertexInputState, shaderConfig);
+		}
+		if (isOK) {
+			vtxPLDesc.stageInputDescriptor.indexBufferIndex = vtxBuffers.ids[MVKImplicitBuffer::Index];
+			vtxPLDesc.threadGroupSizeIsMultipleOfThreadExecutionWidth = YES;
+			setMetalObjectLabel(vtxPLDesc, debugName);
+			isOK = compileTessVertexStageState(vtxPLDesc, vtxFunctions, pVertexFB);
+		}
+
+		// Geometry kernel
+		if (isOK) {
+			MTLComputePipelineDescriptor* geomPLDesc = [[MTLComputePipelineDescriptor new] autorelease];
+			isOK = addGeometryShaderToPipeline(geomPLDesc, geometryConfig, pGeometrySS, pGeometryFB);
+			if (isOK) {
+				setMetalObjectLabel(geomPLDesc, debugName);
+				isOK = !!getOrCompilePipeline(geomPLDesc, _mtlTessControlStageState, "Geometry stage");
+			}
+		}
+
+		// Rasterization
+		if (isOK) {
+			MTLRenderPipelineDescriptor* rastPLDesc = [[MTLRenderPipelineDescriptor new] autorelease];
+			SPIRVShaderOutputs outputs;
+			string errorLog;
+			isOK = getShaderOutputs(_tessEvalModule->getSPIRV(), spv::ExecutionModelVertex, "main", outputs, errorLog);
+			if ( !isOK ) {
+				setConfigurationResult(reportError(VK_ERROR_INITIALIZATION_FAILED, "Failed to get geometry outputs: %s", errorLog.c_str()));
+			}
+			isOK = (isOK && addGeometryRasterShaderToPipeline(rastPLDesc, rasterConfig, pFragmentSS) &&
+					addFragmentShaderToPipeline(rastPLDesc, pCreateInfo, rasterConfig, outputs, pFragmentSS, pFragmentFB));
+			if (isOK) {
+				addFragmentOutputToPipeline(rastPLDesc, pCreateInfo);
+				rastPLDesc.inputPrimitiveTopology = getPrimitiveTopologyClass();
+				setMetalObjectLabel(rastPLDesc, debugName);
+				isOK = !!getOrCompilePipeline(rastPLDesc, _mtlPipelineState);
+			}
+		}
+	}
+	if ( !isOK ) { _hasValidMTLPipelineStates = false; }
+}
+
+// Adds a geometry shader, that has been converted to a compute shader, to the pipeline description.
+bool MVKGraphicsPipeline::addGeometryShaderToPipeline(MTLComputePipelineDescriptor* plDesc,
+													  SPIRVToMSLConversionConfiguration& shaderConfig,
+													  const VkPipelineShaderStageCreateInfo* pGeometrySS,
+													  VkPipelineCreationFeedback* pGeometryFB) {
+	auto& resources = _stageResources[kMVKShaderStageTessCtl];
+	auto& buffers = resources.implicitBuffers;
+
+	// The shader is now a compute shader, but the resources are those of a tessellation control shader.
+	removeResourceBindings(shaderConfig, spv::ExecutionModelGLCompute);
+	for (auto& rb : shaderConfig.resourceBindings) {
+		if (rb.resourceBinding.stage == spv::ExecutionModelTessellationControl) { rb.resourceBinding.stage = spv::ExecutionModelGLCompute; }
+	}
+	for (auto& db : shaderConfig.dynamicBufferDescriptors) {
+		if (db.stage == spv::ExecutionModelTessellationControl) { db.stage = spv::ExecutionModelGLCompute; }
+	}
+	buffers.needed.addAll({ MVKImplicitBuffer::IndirectParams, MVKImplicitBuffer::Output, MVKImplicitBuffer::PatchOutput });
+	addGeometryResourceBinding(shaderConfig, spv::ExecutionModelGLCompute, kSPIRVGeometryBindingParams, buffers.ids[MVKImplicitBuffer::IndirectParams]);
+	addGeometryResourceBinding(shaderConfig, spv::ExecutionModelGLCompute, kSPIRVGeometryBindingVertices, getMetalBufferIndexForVertexAttributeBinding(kMVKTessCtlInputBufferBinding));
+	addGeometryResourceBinding(shaderConfig, spv::ExecutionModelGLCompute, kSPIRVGeometryBindingOutput, buffers.ids[MVKImplicitBuffer::Output]);
+	addGeometryResourceBinding(shaderConfig, spv::ExecutionModelGLCompute, kSPIRVGeometryBindingIndices, buffers.ids[MVKImplicitBuffer::PatchOutput]);
+
+	VkPipelineShaderStageCreateInfo passThroughSS = { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .pName = "main" };
+	if ( !pGeometrySS ) { pGeometrySS = &passThroughSS; }
+
+	shaderConfig.options.entryPointStage = spv::ExecutionModelGLCompute;
+	shaderConfig.options.entryPointName = pGeometrySS->pName;
+	addCommonImplicitBuffersToShaderConfig(shaderConfig, buffers.ids);
+	shaderConfig.options.mslOptions.multiview = false;
+	shaderConfig.options.mslOptions.fixed_subgroup_size = mvkIsAnyFlagEnabled(pGeometrySS->flags, VK_PIPELINE_SHADER_STAGE_CREATE_ALLOW_VARYING_SUBGROUP_SIZE_BIT) ? 0 : getMetalFeatures().maxSubgroupSize;
+
+	MVKMTLFunction func = getMTLFunction(shaderConfig, pGeometrySS, pGeometryFB, _tessCtlModule, "Geometry");
+	id<MTLFunction> mtlFunc = func.getMTLFunction();
+	plDesc.computeFunction = mtlFunc;
+	if ( !mtlFunc ) { return false; }
+
+	populateResourceUsage(resources, shaderConfig, func.shaderConversionResults, spv::ExecutionModelGLCompute);
+	_layout->populateBindOperations(resources.bindScript, shaderConfig, spv::ExecutionModelGLCompute);
+	return verifyImplicitBuffers(kMVKShaderStageTessCtl);
+}
+
+// Adds the vertex shader that unpacks the output of a geometry shader to the pipeline description.
+bool MVKGraphicsPipeline::addGeometryRasterShaderToPipeline(MTLRenderPipelineDescriptor* plDesc,
+															SPIRVToMSLConversionConfiguration& shaderConfig,
+															const VkPipelineShaderStageCreateInfo*& pFragmentSS) {
+	auto& resources = _stageResources[kMVKShaderStageTessEval];
+	auto& buffers = resources.implicitBuffers;
+
+	removeResourceBindings(shaderConfig, spv::ExecutionModelVertex);
+	addGeometryResourceBinding(shaderConfig, spv::ExecutionModelVertex, kSPIRVGeometryBindingOutput, getMetalBufferIndexForVertexAttributeBinding(kMVKTessEvalInputBufferBinding));
+
+	VkPipelineShaderStageCreateInfo rasterSS = { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .pName = "main" };
+	shaderConfig.options.entryPointStage = spv::ExecutionModelVertex;
+	shaderConfig.options.entryPointName = rasterSS.pName;
+	addCommonImplicitBuffersToShaderConfig(shaderConfig, buffers.ids);
+	shaderConfig.options.mslOptions.capture_output_to_buffer = false;
+	shaderConfig.options.mslOptions.disable_rasterization = !_isRasterizing;
+	setEmulatedReversedDepthViewportConfig(shaderConfig, buffers.ids, getPhysicalDevice()->shouldEmulateReversedDepthViewport());
+	setDepthClipConfig(shaderConfig, buffers.ids, _isRasterizing && isPossibleBothDepthClipClamp(_dynamicStateFlags, _staticStateData, false));
+
+	MVKMTLFunction func = getMTLFunction(shaderConfig, &rasterSS, nullptr, _tessEvalModule, "Geometry rasterization");
+	id<MTLFunction> mtlFunc = func.getMTLFunction();
+	plDesc.vertexFunction = mtlFunc;
+	if ( !mtlFunc ) { return false; }
+
+	auto& funcRslts = func.shaderConversionResults;
+	plDesc.rasterizationEnabled = !funcRslts.isRasterizationDisabled;
+	populateResourceUsage(resources, shaderConfig, funcRslts, spv::ExecutionModelVertex);
+	buffers.needed.set(MVKImplicitBuffer::EmulatedReversedDepthViewport, shaderConfig.options.mslOptions.emulate_reversed_depth_viewport);
+
+	if (funcRslts.isRasterizationDisabled) { pFragmentSS = nullptr; }
+
+	return verifyImplicitBuffers(kMVKShaderStageTessEval);
+}
+
+#endif	// MVK_USE_EXTENDED_FEATURES
+
+
 MVKGraphicsPipeline::~MVKGraphicsPipeline() {
 	@synchronized (getMTLDevice()) {
 		[_mtlTessVertexStageState release];
@@ -2332,6 +2721,9 @@ MVKGraphicsPipeline::~MVKGraphicsPipeline() {
 		if (_ownsTessCtlModule) delete _tessCtlModule;
 		if (_ownsTessEvalModule) delete _tessEvalModule;
 		if (_ownsFragmentModule) delete _fragmentModule;
+#if MVK_USE_EXTENDED_FEATURES
+		if (_transformFeedbackPipeline) { _transformFeedbackPipeline->destroy(); }
+#endif
 	}
 }
 

@@ -231,6 +231,45 @@ protected:
 };
 
 
+#if MVK_USE_EXTENDED_FEATURES
+
+#pragma mark -
+#pragma mark MVKTransformFeedbackState
+
+/** A buffer that captures transform feedback, or that holds the number of bytes captured. */
+typedef struct MVKTransformFeedbackBufferBinding {
+	id<MTLBuffer> mtlBuffer = nil;
+	VkDeviceSize offset = 0;
+	VkDeviceSize size = 0;
+} MVKTransformFeedbackBufferBinding;
+
+/** Tracks transform feedback while encoding. */
+typedef struct MVKTransformFeedbackState {
+	struct Query {
+		MVKTransformFeedbackQueryPool* queryPool;
+		uint32_t query;
+		uint32_t stream;
+	};
+
+	MVKTransformFeedbackBufferBinding buffers[kMVKMaxTransformFeedbackBufferCount];
+	const MVKMTLBufferAllocation* state = nullptr;		/**< Holds the current byte offset into each buffer. */
+	MVKSmallVector<Query, 4> queries;
+	bool isActive = false;
+} MVKTransformFeedbackState;
+
+/** Identifies the large buffers used by geometry draws. */
+typedef enum : uint32_t {
+	kMVKGeometryScratchVertices,
+	kMVKGeometryScratchIndexes,
+	kMVKGeometryScratchCorners,
+	kMVKGeometryScratchOutput,
+	kMVKGeometryScratchBlocks,
+	kMVKGeometryScratchCount
+} MVKGeometryScratchBuffer;
+
+#endif
+
+
 #pragma mark -
 #pragma mark MVKCommandEncoder
 
@@ -507,6 +546,20 @@ public:
 
 	/** Indicates whether the current draw is an indexed draw. */
 	bool _isIndexedDraw;
+
+#if MVK_USE_EXTENDED_FEATURES
+	/** Begins a transform feedback query. */
+	void beginTransformFeedbackQuery(MVKTransformFeedbackQueryPool* pQueryPool, uint32_t query, uint32_t stream);
+
+	/** Ends a transform feedback query. */
+	void endTransformFeedbackQuery(MVKTransformFeedbackQueryPool* pQueryPool, uint32_t query);
+
+	/** Tracks the transform feedback state of the encoder. */
+	MVKTransformFeedbackState _transformFeedback;
+
+	/** Large buffers that are reused by indirect geometry draws. */
+	const MVKMTLBufferAllocation* _geometryScratchBuffers[kMVKGeometryScratchCount] = {};
+#endif
 
 #pragma mark Construction
 

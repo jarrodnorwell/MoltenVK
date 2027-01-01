@@ -4410,6 +4410,114 @@ void vkCmdSetSampleLocationsEXT(
 MVK_PUBLIC_VULKAN_CORE_ALIAS(vkGetPhysicalDeviceToolProperties, EXT);
 
 
+#if MVK_USE_EXTENDED_FEATURES
+#pragma mark -
+#pragma mark VK_EXT_depth_bias_control extension
+
+MVK_PUBLIC_VULKAN_SYMBOL void vkCmdSetDepthBias2EXT(
+	VkCommandBuffer                             commandBuffer,
+	const VkDepthBiasInfoEXT*                   pDepthBiasInfo) {
+
+	MVKTraceVulkanCallStart();
+	// Only VK_DEPTH_BIAS_REPRESENTATION_LEAST_REPRESENTABLE_VALUE_FORMAT_EXT is supported, which matches Metal.
+	MVKAddCmd(SetDepthBias, commandBuffer, {pDepthBiasInfo->depthBiasConstantFactor, pDepthBiasInfo->depthBiasClamp, pDepthBiasInfo->depthBiasSlopeFactor} );
+	MVKTraceVulkanCallEnd();
+}
+
+
+#pragma mark -
+#pragma mark VK_EXT_pageable_device_local_memory extension
+
+MVK_PUBLIC_VULKAN_SYMBOL void vkSetDeviceMemoryPriorityEXT(
+	VkDevice                                    device,
+	VkDeviceMemory                              memory,
+	float                                       priority) {
+
+	MVKTraceVulkanCallStart();
+	// The priority is a hint, and Metal decides which memory to page out itself.
+	MVKTraceVulkanCallEnd();
+}
+
+
+#pragma mark -
+#pragma mark VK_EXT_transform_feedback extension
+
+MVK_PUBLIC_VULKAN_SYMBOL void vkCmdBindTransformFeedbackBuffersEXT(
+	VkCommandBuffer                             commandBuffer,
+	uint32_t                                    firstBinding,
+	uint32_t                                    bindingCount,
+	const VkBuffer*                             pBuffers,
+	const VkDeviceSize*                         pOffsets,
+	const VkDeviceSize*                         pSizes) {
+
+	MVKTraceVulkanCallStart();
+	MVKAddCmd(BindTransformFeedbackBuffers, commandBuffer, firstBinding, bindingCount, pBuffers, pOffsets, pSizes);
+	MVKTraceVulkanCallEnd();
+}
+
+MVK_PUBLIC_VULKAN_SYMBOL void vkCmdBeginTransformFeedbackEXT(
+	VkCommandBuffer                             commandBuffer,
+	uint32_t                                    firstCounterBuffer,
+	uint32_t                                    counterBufferCount,
+	const VkBuffer*                             pCounterBuffers,
+	const VkDeviceSize*                         pCounterBufferOffsets) {
+
+	MVKTraceVulkanCallStart();
+	MVKAddCmd(BeginTransformFeedback, commandBuffer, firstCounterBuffer, counterBufferCount, pCounterBuffers, pCounterBufferOffsets);
+	MVKTraceVulkanCallEnd();
+}
+
+MVK_PUBLIC_VULKAN_SYMBOL void vkCmdEndTransformFeedbackEXT(
+	VkCommandBuffer                             commandBuffer,
+	uint32_t                                    firstCounterBuffer,
+	uint32_t                                    counterBufferCount,
+	const VkBuffer*                             pCounterBuffers,
+	const VkDeviceSize*                         pCounterBufferOffsets) {
+
+	MVKTraceVulkanCallStart();
+	MVKAddCmd(EndTransformFeedback, commandBuffer, firstCounterBuffer, counterBufferCount, pCounterBuffers, pCounterBufferOffsets);
+	MVKTraceVulkanCallEnd();
+}
+
+MVK_PUBLIC_VULKAN_SYMBOL void vkCmdBeginQueryIndexedEXT(
+	VkCommandBuffer                             commandBuffer,
+	VkQueryPool                                 queryPool,
+	uint32_t                                    query,
+	VkQueryControlFlags                         flags,
+	uint32_t                                    index) {
+
+	MVKTraceVulkanCallStart();
+	MVKAddCmd(BeginQueryIndexed, commandBuffer, queryPool, query, flags, index);
+	MVKTraceVulkanCallEnd();
+}
+
+MVK_PUBLIC_VULKAN_SYMBOL void vkCmdEndQueryIndexedEXT(
+	VkCommandBuffer                             commandBuffer,
+	VkQueryPool                                 queryPool,
+	uint32_t                                    query,
+	uint32_t                                    index) {
+
+	MVKTraceVulkanCallStart();
+	MVKAddCmd(EndQuery, commandBuffer, queryPool, query);
+	MVKTraceVulkanCallEnd();
+}
+
+MVK_PUBLIC_VULKAN_SYMBOL void vkCmdDrawIndirectByteCountEXT(
+	VkCommandBuffer                             commandBuffer,
+	uint32_t                                    instanceCount,
+	uint32_t                                    firstInstance,
+	VkBuffer                                    counterBuffer,
+	VkDeviceSize                                counterBufferOffset,
+	uint32_t                                    counterOffset,
+	uint32_t                                    vertexStride) {
+
+	MVKTraceVulkanCallStart();
+	MVKAddCmd(DrawIndirectByteCount, commandBuffer, instanceCount, firstInstance, counterBuffer, counterBufferOffset, counterOffset, vertexStride);
+	MVKTraceVulkanCallEnd();
+}
+#endif
+
+
 #pragma mark -
 #pragma mark VK_GOOGLE_display_timing extension
 

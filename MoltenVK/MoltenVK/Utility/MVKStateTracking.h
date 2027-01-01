@@ -344,6 +344,9 @@ struct MVKRenderStateData {
 	uint8_t cullMode = MTLCullModeNone;
 	uint8_t frontFace = MTLWindingClockwise;
 	uint8_t primitiveType = MTLPrimitiveTypePoint;
+#if MVK_USE_EXTENDED_FEATURES
+	VkPrimitiveTopology vkPrimitiveTopology = VK_PRIMITIVE_TOPOLOGY_POINT_LIST;
+#endif
 	MVKPolygonMode polygonMode = MVKPolygonMode::Fill;
 	MVKLineRasterizationMode lineRasterizationMode = MVKLineRasterizationMode::Default;
 	MVKRenderStateEnableFlags enable;

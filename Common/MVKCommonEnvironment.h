@@ -113,6 +113,18 @@ extern "C" {
 #	define MVK_USE_METAL_PRIVATE_API		0
 #endif
 
+/**
+ * Enable Vulkan features and extensions that have no Metal equivalent, and must be emulated.
+ *
+ * Enabling this build setting during a MoltenVK build adds support for geometry shaders,
+ * VK_EXT_transform_feedback, and a number of smaller extensions. Only public Metal APIs are used.
+ *
+ * Disabled by default.
+ */
+#ifndef MVK_USE_EXTENDED_FEATURES
+#	define MVK_USE_EXTENDED_FEATURES		0
+#endif
+
 /** Directive to identify public symbols. */
 #define MVK_PUBLIC_SYMBOL    __attribute__((visibility("default"))) __attribute__((used))
 

@@ -30,12 +30,19 @@
 		A95096BC2003D00300F10950 /* FileSupport.mm in Sources */ = {isa = PBXBuildFile; fileRef = A925B70A1C7754B2006E7ECD /* FileSupport.mm */; };
 		A95096BF2003D32400F10950 /* OSSupport.mm in Sources */ = {isa = PBXBuildFile; fileRef = A95096BD2003D32400F10950 /* OSSupport.mm */; };
 		A9546B252672A3B8004BA3E6 /* SPIRVSupport.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A9546B232672A3B8004BA3E6 /* SPIRVSupport.cpp */; };
+		18A9D09D575484B7AAFB1C19 /* SPIRVGeometryLowering.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 23D697F8CC8E01BF5905BC78 /* SPIRVGeometryLowering.cpp */; };
 		A9546B262672A3B8004BA3E6 /* SPIRVSupport.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A9546B232672A3B8004BA3E6 /* SPIRVSupport.cpp */; };
+		C524103852C30E28DF3CE378 /* SPIRVGeometryLowering.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 23D697F8CC8E01BF5905BC78 /* SPIRVGeometryLowering.cpp */; };
 		A9546B272672A3B8004BA3E6 /* SPIRVSupport.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A9546B232672A3B8004BA3E6 /* SPIRVSupport.cpp */; };
+		15A5750163F9A19722F93E38 /* SPIRVGeometryLowering.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 23D697F8CC8E01BF5905BC78 /* SPIRVGeometryLowering.cpp */; };
 		A9546B282672A3B8004BA3E6 /* SPIRVSupport.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A9546B232672A3B8004BA3E6 /* SPIRVSupport.cpp */; };
+		F71645E96B3DF67C34C4207C /* SPIRVGeometryLowering.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 23D697F8CC8E01BF5905BC78 /* SPIRVGeometryLowering.cpp */; };
 		A9546B292672A3B8004BA3E6 /* SPIRVSupport.h in Headers */ = {isa = PBXBuildFile; fileRef = A9546B242672A3B8004BA3E6 /* SPIRVSupport.h */; };
+		1AF04E7F8C48FF8ED793A251 /* SPIRVGeometryLowering.h in Headers */ = {isa = PBXBuildFile; fileRef = ABDCB43059D3151464F17F3A /* SPIRVGeometryLowering.h */; };
 		A9546B2A2672A3B8004BA3E6 /* SPIRVSupport.h in Headers */ = {isa = PBXBuildFile; fileRef = A9546B242672A3B8004BA3E6 /* SPIRVSupport.h */; };
+		9F0E17FF155D21209732952A /* SPIRVGeometryLowering.h in Headers */ = {isa = PBXBuildFile; fileRef = ABDCB43059D3151464F17F3A /* SPIRVGeometryLowering.h */; };
 		A9546B2B2672A3B8004BA3E6 /* SPIRVSupport.h in Headers */ = {isa = PBXBuildFile; fileRef = A9546B242672A3B8004BA3E6 /* SPIRVSupport.h */; };
+		F2900E5F613AC96809B29B65 /* SPIRVGeometryLowering.h in Headers */ = {isa = PBXBuildFile; fileRef = ABDCB43059D3151464F17F3A /* SPIRVGeometryLowering.h */; };
 		A97CC7401C7527F3004A5C7E /* main.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A97CC73D1C7527F3004A5C7E /* main.cpp */; };
 		A97CC7411C7527F3004A5C7E /* MoltenVKShaderConverterTool.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A97CC73E1C7527F3004A5C7E /* MoltenVKShaderConverterTool.cpp */; };
 		A98149681FB6A98A005F00B4 /* MVKStrings.h in Headers */ = {isa = PBXBuildFile; fileRef = A98149651FB6A98A005F00B4 /* MVKStrings.h */; };
@@ -53,6 +60,7 @@
 		DCFD7F712A45BDA0007BBBF7 /* SPIRVReflection.h in Headers */ = {isa = PBXBuildFile; fileRef = 450A4F5E220CB180007203D7 /* SPIRVReflection.h */; };
 		DCFD7F732A45BDA0007BBBF7 /* MVKStrings.h in Headers */ = {isa = PBXBuildFile; fileRef = A98149651FB6A98A005F00B4 /* MVKStrings.h */; };
 		DCFD7F742A45BDA0007BBBF7 /* SPIRVSupport.h in Headers */ = {isa = PBXBuildFile; fileRef = A9546B242672A3B8004BA3E6 /* SPIRVSupport.h */; };
+		EB5B6C8F7357CEA04F591310 /* SPIRVGeometryLowering.h in Headers */ = {isa = PBXBuildFile; fileRef = ABDCB43059D3151464F17F3A /* SPIRVGeometryLowering.h */; };
 		DCFD7F752A45BDA0007BBBF7 /* SPIRVConversion.h in Headers */ = {isa = PBXBuildFile; fileRef = A928C9171D0488DC00071B88 /* SPIRVConversion.h */; };
 		DCFD7F772A45BDA0007BBBF7 /* SPIRVToMSLConverter.h in Headers */ = {isa = PBXBuildFile; fileRef = A9093F5B1C58013E0094110D /* SPIRVToMSLConverter.h */; };
 		DCFD7F782A45BDA0007BBBF7 /* MVKCommonEnvironment.h in Headers */ = {isa = PBXBuildFile; fileRef = A9F042AA1FB4D060009FCCB8 /* MVKCommonEnvironment.h */; };
@@ -60,6 +68,7 @@
 		DCFD7F7D2A45BDA0007BBBF7 /* SPIRVToMSLConverter.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A9093F5A1C58013E0094110D /* SPIRVToMSLConverter.cpp */; };
 		DCFD7F7E2A45BDA0007BBBF7 /* SPIRVConversion.mm in Sources */ = {isa = PBXBuildFile; fileRef = A928C9181D0488DC00071B88 /* SPIRVConversion.mm */; };
 		DCFD7F7F2A45BDA0007BBBF7 /* SPIRVSupport.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A9546B232672A3B8004BA3E6 /* SPIRVSupport.cpp */; };
+		96E8C62C9D865C17F51D4BC5 /* SPIRVGeometryLowering.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 23D697F8CC8E01BF5905BC78 /* SPIRVGeometryLowering.cpp */; };
 		DCFD7F812A45BDA0007BBBF7 /* SPIRVTools.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A983870224EEE94800199A05 /* SPIRVTools.xcframework */; };
 		DCFD7F822A45BDA0007BBBF7 /* SPIRVCross.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A98386F824EEE91A00199A05 /* SPIRVCross.xcframework */; };
 /* End PBXBuildFile section */
@@ -88,7 +97,9 @@
 		A95096BD2003D32400F10950 /* OSSupport.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = OSSupport.mm; sourceTree = "<group>"; };
 		A95096BE2003D32400F10950 /* OSSupport.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = OSSupport.h; sourceTree = "<group>"; };
 		A9546B232672A3B8004BA3E6 /* SPIRVSupport.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = SPIRVSupport.cpp; sourceTree = "<group>"; };
+		23D697F8CC8E01BF5905BC78 /* SPIRVGeometryLowering.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = SPIRVGeometryLowering.cpp; sourceTree = "<group>"; };
 		A9546B242672A3B8004BA3E6 /* SPIRVSupport.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SPIRVSupport.h; sourceTree = "<group>"; };
+		ABDCB43059D3151464F17F3A /* SPIRVGeometryLowering.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SPIRVGeometryLowering.h; sourceTree = "<group>"; };
 		A964BD5F1C57EFBD00D930D8 /* MoltenVKShaderConverter */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = MoltenVKShaderConverter; sourceTree = BUILT_PRODUCTS_DIR; };
 		A979A9412B9A200400F69E67 /* libMoltenVKShaderConverter.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libMoltenVKShaderConverter.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		A97CC73D1C7527F3004A5C7E /* main.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = main.cpp; sourceTree = "<group>"; };
@@ -162,7 +173,9 @@
 				A928C9181D0488DC00071B88 /* SPIRVConversion.mm */,
 				450A4F5E220CB180007203D7 /* SPIRVReflection.h */,
 				A9546B232672A3B8004BA3E6 /* SPIRVSupport.cpp */,
+				23D697F8CC8E01BF5905BC78 /* SPIRVGeometryLowering.cpp */,
 				A9546B242672A3B8004BA3E6 /* SPIRVSupport.h */,
+				ABDCB43059D3151464F17F3A /* SPIRVGeometryLowering.h */,
 				A9093F5A1C58013E0094110D /* SPIRVToMSLConverter.cpp */,
 				A9093F5B1C58013E0094110D /* SPIRVToMSLConverter.h */,
 			);
@@ -238,6 +251,7 @@
 				2FEA0D012490381A00EEF3AD /* SPIRVReflection.h in Headers */,
 				2FEA0D022490381A00EEF3AD /* MVKStrings.h in Headers */,
 				A9546B2A2672A3B8004BA3E6 /* SPIRVSupport.h in Headers */,
+				9F0E17FF155D21209732952A /* SPIRVGeometryLowering.h in Headers */,
 				2FEA0D042490381A00EEF3AD /* SPIRVConversion.h in Headers */,
 				2FEA0D052490381A00EEF3AD /* SPIRVToMSLConverter.h in Headers */,
 				2FEA0D062490381A00EEF3AD /* MVKCommonEnvironment.h in Headers */,
@@ -251,6 +265,7 @@
 				450A4F61220CB180007203D7 /* SPIRVReflection.h in Headers */,
 				A98149681FB6A98A005F00B4 /* MVKStrings.h in Headers */,
 				A9546B292672A3B8004BA3E6 /* SPIRVSupport.h in Headers */,
+				1AF04E7F8C48FF8ED793A251 /* SPIRVGeometryLowering.h in Headers */,
 				A928C9191D0488DC00071B88 /* SPIRVConversion.h in Headers */,
 				A909408C1C58013E0094110D /* SPIRVToMSLConverter.h in Headers */,
 				A9F042B21FB4D060009FCCB8 /* MVKCommonEnvironment.h in Headers */,
@@ -264,6 +279,7 @@
 				450A4F62220CB180007203D7 /* SPIRVReflection.h in Headers */,
 				A98149691FB6A98A005F00B4 /* MVKStrings.h in Headers */,
 				A9546B2B2672A3B8004BA3E6 /* SPIRVSupport.h in Headers */,
+				F2900E5F613AC96809B29B65 /* SPIRVGeometryLowering.h in Headers */,
 				A928C91A1D0488DC00071B88 /* SPIRVConversion.h in Headers */,
 				A909408D1C58013E0094110D /* SPIRVToMSLConverter.h in Headers */,
 				A9F042B31FB4D060009FCCB8 /* MVKCommonEnvironment.h in Headers */,
@@ -277,6 +293,7 @@
 				DCFD7F712A45BDA0007BBBF7 /* SPIRVReflection.h in Headers */,
 				DCFD7F732A45BDA0007BBBF7 /* MVKStrings.h in Headers */,
 				DCFD7F742A45BDA0007BBBF7 /* SPIRVSupport.h in Headers */,
+				EB5B6C8F7357CEA04F591310 /* SPIRVGeometryLowering.h in Headers */,
 				DCFD7F752A45BDA0007BBBF7 /* SPIRVConversion.h in Headers */,
 				DCFD7F772A45BDA0007BBBF7 /* SPIRVToMSLConverter.h in Headers */,
 				DCFD7F782A45BDA0007BBBF7 /* MVKCommonEnvironment.h in Headers */,
@@ -510,6 +527,7 @@
 				2FEA0D092490381A00EEF3AD /* SPIRVToMSLConverter.cpp in Sources */,
 				2FEA0D0B2490381A00EEF3AD /* SPIRVConversion.mm in Sources */,
 				A9546B272672A3B8004BA3E6 /* SPIRVSupport.cpp in Sources */,
+				15A5750163F9A19722F93E38 /* SPIRVGeometryLowering.cpp in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -521,6 +539,7 @@
 				A95096BF2003D32400F10950 /* OSSupport.mm in Sources */,
 				A9B51BDD225E98BB00AC74D2 /* MVKOSExtensions.mm in Sources */,
 				A9546B252672A3B8004BA3E6 /* SPIRVSupport.cpp in Sources */,
+				18A9D09D575484B7AAFB1C19 /* SPIRVGeometryLowering.cpp in Sources */,
 				A97CC7401C7527F3004A5C7E /* main.cpp in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -533,6 +552,7 @@
 				A909408A1C58013E0094110D /* SPIRVToMSLConverter.cpp in Sources */,
 				A928C91B1D0488DC00071B88 /* SPIRVConversion.mm in Sources */,
 				A9546B262672A3B8004BA3E6 /* SPIRVSupport.cpp in Sources */,
+				C524103852C30E28DF3CE378 /* SPIRVGeometryLowering.cpp in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -544,6 +564,7 @@
 				A909408B1C58013E0094110D /* SPIRVToMSLConverter.cpp in Sources */,
 				A928C91C1D0488DC00071B88 /* SPIRVConversion.mm in Sources */,
 				A9546B282672A3B8004BA3E6 /* SPIRVSupport.cpp in Sources */,
+				F71645E96B3DF67C34C4207C /* SPIRVGeometryLowering.cpp in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -555,6 +576,7 @@
 				DCFD7F7D2A45BDA0007BBBF7 /* SPIRVToMSLConverter.cpp in Sources */,
 				DCFD7F7E2A45BDA0007BBBF7 /* SPIRVConversion.mm in Sources */,
 				DCFD7F7F2A45BDA0007BBBF7 /* SPIRVSupport.cpp in Sources */,
+				96E8C62C9D865C17F51D4BC5 /* SPIRVGeometryLowering.cpp in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

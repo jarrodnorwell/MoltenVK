@@ -172,6 +172,12 @@ id<MTLComputePipelineState> MVKCommandEncodingPool::getConvertUint8IndicesMTLCom
 	MVK_ENC_REZ_ACCESS(_mtlConvertUint8IndicesComputePipelineState, newConvertUint8IndicesMTLComputePipelineState(_commandPool));
 }
 
+#if MVK_USE_EXTENDED_FEATURES
+id<MTLComputePipelineState> MVKCommandEncodingPool::getGeometryKernelMTLComputePipelineState(MVKGeometryKernel kernel) {
+	MVK_ENC_REZ_ACCESS(_mtlGeometryKernelComputePipelineStates[kernel], newGeometryKernelMTLComputePipelineState(kernel, _commandPool));
+}
+#endif
+
 void MVKCommandEncodingPool::clear() {
 	lock_guard<mutex> lock(_lock);
 	destroyMetalResources();
@@ -272,4 +278,11 @@ void MVKCommandEncodingPool::destroyMetalResources() {
 
     [_mtlConvertUint8IndicesComputePipelineState release];
     _mtlConvertUint8IndicesComputePipelineState = nil;
+
+#if MVK_USE_EXTENDED_FEATURES
+	for (auto& kernelState : _mtlGeometryKernelComputePipelineStates) {
+		[kernelState release];
+		kernelState = nil;
+	}
+#endif
 }

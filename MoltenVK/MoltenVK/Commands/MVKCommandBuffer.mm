@@ -1245,6 +1245,23 @@ void MVKCommandEncoder::endOcclusionQuery(MVKOcclusionQueryPool* pQueryPool, uin
     _occlusionQueryState.endOcclusionQuery(this, pQueryPool, query);
 }
 
+#if MVK_USE_EXTENDED_FEATURES
+void MVKCommandEncoder::beginTransformFeedbackQuery(MVKTransformFeedbackQueryPool* pQueryPool, uint32_t query, uint32_t stream) {
+	_transformFeedback.queries.push_back({ pQueryPool, query, stream });
+}
+
+void MVKCommandEncoder::endTransformFeedbackQuery(MVKTransformFeedbackQueryPool* pQueryPool, uint32_t query) {
+	auto& queries = _transformFeedback.queries;
+	for (auto iter = queries.begin(); iter != queries.end(); iter++) {
+		if (iter->queryPool == pQueryPool && iter->query == query) {
+			queries.erase(iter);
+			break;
+		}
+	}
+	addActivatedQueries(pQueryPool, query, 1);
+}
+#endif
+
 void MVKCommandEncoder::markTimestamp(MVKTimestampQueryPool* pQueryPool, uint32_t query) {
     uint32_t queryCount = 1;
     if (isInRenderPass() && getSubpass()->isMultiview()) {

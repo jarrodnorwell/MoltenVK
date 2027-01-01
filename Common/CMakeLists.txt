@@ -73,3 +73,12 @@ endif()
 target_compile_definitions(MoltenVK_Common PUBLIC
     MVK_USE_METAL_PRIVATE_API=${MVK_USE_METAL_PRIVATE_API_NUM}
 )
+
+if(MVK_USE_EXTENDED_FEATURES)
+    set(MVK_USE_EXTENDED_FEATURES_NUM 1)
+else()
+    set(MVK_USE_EXTENDED_FEATURES_NUM 0)
+endif()
+target_compile_definitions(MoltenVK_Common PUBLIC
+    MVK_USE_EXTENDED_FEATURES=${MVK_USE_EXTENDED_FEATURES_NUM}
+)

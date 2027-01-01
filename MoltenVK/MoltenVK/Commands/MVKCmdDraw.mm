@@ -17,6 +17,7 @@
  */
 
 #include "MVKCmdDraw.h"
+#include "MVKCmdGeometry.h"
 #include "MVKCommandBuffer.h"
 #include "MVKCommandPool.h"
 #include "MVKBuffer.h"
@@ -174,6 +175,16 @@ void MVKCmdDraw::encode(MVKCommandEncoder* cmdEncoder) {
 	if (_vertexCount == 0 || _instanceCount == 0) { return; }	// Nothing to do.
 
 	cmdEncoder->restartMetalRenderPassIfNeeded();
+
+#if MVK_USE_EXTENDED_FEATURES
+	MVKGeometryDraw geometryDraw;
+	geometryDraw.count = _vertexCount;
+	geometryDraw.instanceCount = _instanceCount;
+	geometryDraw.first = _firstVertex;
+	geometryDraw.firstInstance = _firstInstance;
+	geometryDraw.drawIndex = _drawIndex;
+	if (mvkEncodeGeometryDraw(cmdEncoder, geometryDraw)) { return; }
+#endif
 
 	auto* pipeline = cmdEncoder->getGraphicsPipeline();
 	auto& mtlFeats = cmdEncoder->getMetalFeatures();
@@ -448,6 +459,18 @@ void MVKCmdDrawIndexed::encode(MVKCommandEncoder* cmdEncoder) {
 	if (_indexCount == 0 || _instanceCount == 0) { return; }	// Nothing to do.
 
 	cmdEncoder->restartMetalRenderPassIfNeeded();
+
+#if MVK_USE_EXTENDED_FEATURES
+	MVKGeometryDraw geometryDraw;
+	geometryDraw.isIndexed = true;
+	geometryDraw.count = _indexCount;
+	geometryDraw.instanceCount = _instanceCount;
+	geometryDraw.first = _firstIndex;
+	geometryDraw.vertexOffset = _vertexOffset;
+	geometryDraw.firstInstance = _firstInstance;
+	geometryDraw.drawIndex = _drawIndex;
+	if (mvkEncodeGeometryDraw(cmdEncoder, geometryDraw)) { return; }
+#endif
 
 	auto* pipeline = cmdEncoder->getGraphicsPipeline();
 	auto& mtlFeats = cmdEncoder->getMetalFeatures();
@@ -867,6 +890,18 @@ void MVKCmdDrawIndirect::encodeIndexedIndirect(MVKCommandEncoder* cmdEncoder,
 void MVKCmdDrawIndirect::encode(MVKCommandEncoder* cmdEncoder) {
 
 	cmdEncoder->restartMetalRenderPassIfNeeded();
+
+#if MVK_USE_EXTENDED_FEATURES
+	MVKGeometryDraw geometryDraw;
+	geometryDraw.indirectBuffer = _mtlIndirectBuffer;
+	geometryDraw.indirectBufferOffset = _mtlIndirectBufferOffset;
+	geometryDraw.indirectBufferStride = _mtlIndirectBufferStride;
+	geometryDraw.drawCount = _drawCount;
+	geometryDraw.countBuffer = _mtlCountBuffer;
+	geometryDraw.countBufferOffset = _mtlCountBufferOffset;
+	if (mvkEncodeGeometryDraw(cmdEncoder, geometryDraw)) { return; }
+#endif
+
 	id<MTLBuffer> indirectBuffer = _mtlIndirectBuffer;
 	VkDeviceSize indirectBufferOffset = _mtlIndirectBufferOffset;
 	uint32_t indirectBufferStride = _mtlIndirectBufferStride;
@@ -1215,6 +1250,19 @@ VkResult MVKCmdDrawIndexedIndirect::setContent(MVKCommandBuffer* cmdBuff,
 
 void MVKCmdDrawIndexedIndirect::encode(MVKCommandEncoder* cmdEncoder) {
 	cmdEncoder->restartMetalRenderPassIfNeeded();
+
+#if MVK_USE_EXTENDED_FEATURES
+	MVKGeometryDraw geometryDraw;
+	geometryDraw.isIndexed = true;
+	geometryDraw.indirectBuffer = _mtlIndirectBuffer;
+	geometryDraw.indirectBufferOffset = _mtlIndirectBufferOffset;
+	geometryDraw.indirectBufferStride = _mtlIndirectBufferStride;
+	geometryDraw.drawCount = _drawCount;
+	geometryDraw.countBuffer = _mtlCountBuffer;
+	geometryDraw.countBufferOffset = _mtlCountBufferOffset;
+	if (mvkEncodeGeometryDraw(cmdEncoder, geometryDraw)) { return; }
+#endif
+
 	encode(cmdEncoder, cmdEncoder->getVkGraphics()._indexBuffer);
 }
 

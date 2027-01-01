@@ -752,6 +752,43 @@ void MVKPhysicalDevice::getFeatures(VkPhysicalDeviceFeatures2* features) {
 				legacyDitheringFeatures->legacyDithering = getMVKConfig().useMetalPrivateAPI;
 				break;
 			}
+#if MVK_USE_EXTENDED_FEATURES
+			case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TRANSFORM_FEEDBACK_FEATURES_EXT: {
+				auto* xfbFeatures = (VkPhysicalDeviceTransformFeedbackFeaturesEXT*)next;
+				xfbFeatures->transformFeedback = _features.geometryShader;
+				xfbFeatures->geometryStreams = _features.geometryShader;
+				break;
+			}
+			case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_UNIFIED_IMAGE_LAYOUTS_FEATURES_KHR: {
+				auto* layoutFeatures = (VkPhysicalDeviceUnifiedImageLayoutsFeaturesKHR*)next;
+				layoutFeatures->unifiedImageLayouts = true;
+				layoutFeatures->unifiedImageLayoutsVideo = false;
+				break;
+			}
+			case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DEPTH_BIAS_CONTROL_FEATURES_EXT: {
+				auto* depthBiasFeatures = (VkPhysicalDeviceDepthBiasControlFeaturesEXT*)next;
+				depthBiasFeatures->depthBiasControl = true;
+				depthBiasFeatures->leastRepresentableValueForceUnormRepresentation = false;
+				depthBiasFeatures->floatRepresentation = false;
+				depthBiasFeatures->depthBiasExact = false;
+				break;
+			}
+			case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAME_BOUNDARY_FEATURES_EXT: {
+				auto* frameBoundaryFeatures = (VkPhysicalDeviceFrameBoundaryFeaturesEXT*)next;
+				frameBoundaryFeatures->frameBoundary = true;
+				break;
+			}
+			case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PRIORITY_FEATURES_EXT: {
+				auto* memPriorityFeatures = (VkPhysicalDeviceMemoryPriorityFeaturesEXT*)next;
+				memPriorityFeatures->memoryPriority = true;
+				break;
+			}
+			case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PAGEABLE_DEVICE_LOCAL_MEMORY_FEATURES_EXT: {
+				auto* pageableMemFeatures = (VkPhysicalDevicePageableDeviceLocalMemoryFeaturesEXT*)next;
+				pageableMemFeatures->pageableDeviceLocalMemory = true;
+				break;
+			}
+#endif
 			case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MULTI_DRAW_FEATURES_EXT: {
 				auto* multiDrawFeatures = (VkPhysicalDeviceMultiDrawFeaturesEXT*)next;
 				multiDrawFeatures->multiDraw = true;
@@ -1311,6 +1348,22 @@ void MVKPhysicalDevice::getProperties(VkPhysicalDeviceProperties2* properties) {
 				nestedCmdBuffProps->maxCommandBufferNestingLevel = std::numeric_limits<uint32_t>::max();
 				break;
 			}
+#if MVK_USE_EXTENDED_FEATURES
+			case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TRANSFORM_FEEDBACK_PROPERTIES_EXT: {
+				auto* xfbProps = (VkPhysicalDeviceTransformFeedbackPropertiesEXT*)next;
+				xfbProps->maxTransformFeedbackStreams = kMVKMaxTransformFeedbackStreamCount;
+				xfbProps->maxTransformFeedbackBuffers = kMVKMaxTransformFeedbackBufferCount;
+				xfbProps->maxTransformFeedbackBufferSize = std::min<VkDeviceSize>(_metalFeatures.maxMTLBufferSize, uintMax);	// Tracked using 32-bit offsets
+				xfbProps->maxTransformFeedbackStreamDataSize = 512;
+				xfbProps->maxTransformFeedbackBufferDataSize = 512;
+				xfbProps->maxTransformFeedbackBufferDataStride = 2048;
+				xfbProps->transformFeedbackQueries = true;
+				xfbProps->transformFeedbackStreamsLinesTriangles = false;
+				xfbProps->transformFeedbackRasterizationStreamSelect = false;
+				xfbProps->transformFeedbackDraw = true;
+				break;
+			}
+#endif
 			case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MULTI_DRAW_PROPERTIES_EXT: {
 				auto* multiDrawProps = (VkPhysicalDeviceMultiDrawPropertiesEXT*)next;
 				// Each draw is encoded as a separate command, so no limit is imposed.
@@ -1999,12 +2052,17 @@ VkResult MVKPhysicalDevice::getSurfaceCapabilities(	const VkPhysicalDeviceSurfac
 
 	// The CAlayer underlying the surface must be a CAMetalLayer.
 	MVKSurface* surface = (MVKSurface*)pSurfaceInfo->surface;
-	if ( !surface->wasConfigurationSuccessful() ) { return surface->getConfigurationResult(); }
+#if MVK_USE_EXTENDED_FEATURES
+	bool hasSurface = surface != nullptr;		// Optional with VK_GOOGLE_surfaceless_query
+#else
+	constexpr bool hasSurface = true;
+#endif
+	if ( hasSurface && !surface->wasConfigurationSuccessful() ) { return surface->getConfigurationResult(); }
 
 	VkSurfaceCapabilitiesKHR& surfCaps = pSurfaceCapabilities->surfaceCapabilities;
 	surfCaps.minImageCount = _metalFeatures.minSwapchainImageCount;
 	surfCaps.maxImageCount = _metalFeatures.maxSwapchainImageCount;
-	surfCaps.currentExtent = surface->getNaturalExtent();
+	surfCaps.currentExtent = hasSurface ? surface->getNaturalExtent() : VkExtent2D{ kMVKUndefinedLargeUInt32, kMVKUndefinedLargeUInt32 };
 	surfCaps.minImageExtent = { 1, 1 };
 	surfCaps.maxImageExtent = { _properties.limits.maxImageDimension2D, _properties.limits.maxImageDimension2D };
 	surfCaps.maxImageArrayLayers = 1;
@@ -2083,6 +2141,9 @@ VkResult MVKPhysicalDevice::getSurfaceFormats(MVKSurface* surface,
 											  uint32_t* pCount,
 											  VkSurfaceFormatKHR* pSurfaceFormats) {
 
+#if MVK_USE_EXTENDED_FEATURES
+	if (surface)	// Optional with VK_GOOGLE_surfaceless_query
+#endif
 	if ( !surface->wasConfigurationSuccessful() ) { return surface->getConfigurationResult(); }
 
 #define addSurfFmt(MTL_FMT) \
@@ -2175,6 +2236,9 @@ VkResult MVKPhysicalDevice::getSurfacePresentModes(MVKSurface* surface,
 												   uint32_t* pCount,
 												   VkPresentModeKHR* pPresentModes) {
 
+#if MVK_USE_EXTENDED_FEATURES
+	if (surface)	// Optional with VK_GOOGLE_surfaceless_query
+#endif
 	if ( !surface->wasConfigurationSuccessful() ) { return surface->getConfigurationResult(); }
 
 #define ADD_VK_PRESENT_MODE(VK_PM)																	\
@@ -2864,6 +2928,11 @@ void MVKPhysicalDevice::initFeatures() {
 		_features.shaderInt64 = true;
     }
 
+#if MVK_USE_EXTENDED_FEATURES
+	// Geometry shaders are emulated using the same compute functionality as the early stages of tessellation.
+	_features.geometryShader = _features.tessellationShader && _metalFeatures.indirectDrawing;
+#endif
+
 	// Additional non-extension Vulkan 1.2 features.
 	mvkClear(&_vulkan12NoExtFeatures);		// Start with everything cleared
 	_vulkan12NoExtFeatures.samplerMirrorClampToEdge = _metalFeatures.samplerMirrorClampToEdge;
@@ -3150,6 +3219,16 @@ void MVKPhysicalDevice::initLimits() {
     _properties.limits.maxGeometryOutputComponents = 0;
     _properties.limits.maxGeometryOutputVertices = 0;
     _properties.limits.maxGeometryTotalOutputComponents = 0;
+
+#if MVK_USE_EXTENDED_FEATURES
+	if (_features.geometryShader) {
+		_properties.limits.maxGeometryShaderInvocations = 32;
+		_properties.limits.maxGeometryInputComponents = _properties.limits.maxVertexOutputComponents;
+		_properties.limits.maxGeometryOutputComponents = _properties.limits.maxFragmentInputComponents;
+		_properties.limits.maxGeometryOutputVertices = 256;
+		_properties.limits.maxGeometryTotalOutputComponents = 1024;
+	}
+#endif
 }
 
 #if MVK_MACOS
@@ -3558,6 +3637,11 @@ void MVKPhysicalDevice::initExtensions() {
 	if (!_metalFeatures.quadControlFlow || !_metalFeatures.quadPermute) {
 		pWritableExtns->vk_KHR_shader_quad_control.enabled = false;
 	}
+#if MVK_USE_EXTENDED_FEATURES
+	if (!_features.geometryShader) {
+		pWritableExtns->vk_EXT_transform_feedback.enabled = false;
+	}
+#endif
 	if (!_metalFeatures.samplerMirrorClampToEdge) {
 		pWritableExtns->vk_KHR_sampler_mirror_clamp_to_edge.enabled = false;
 	}
@@ -4357,6 +4441,10 @@ MVKQueryPool* MVKDevice::createQueryPool(const VkQueryPoolCreateInfo* pCreateInf
 				return new MVKTimestampQueryPool(this, pCreateInfo);
 			case VK_QUERY_TYPE_PIPELINE_STATISTICS:
 				return new MVKPipelineStatisticsQueryPool(this, pCreateInfo);
+#if MVK_USE_EXTENDED_FEATURES
+			case VK_QUERY_TYPE_TRANSFORM_FEEDBACK_STREAM_EXT:
+				return new MVKTransformFeedbackQueryPool(this, pCreateInfo);
+#endif
 			default:
 				return new MVKUnsupportedQueryPool(this, pCreateInfo);
 		}

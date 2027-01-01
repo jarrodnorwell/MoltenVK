@@ -22,11 +22,29 @@
 #include "MVKFoundation.h"
 #include "MVKStateTracking.h"
 #include "mvk_datatypes.hpp"
+#include <mutex>
 #include <string>
 
 #import <Metal/Metal.h>
 
 class MVKQueryPool;
+
+#if MVK_USE_EXTENDED_FEATURES
+/** Identifies the kernels that support geometry shaders and transform feedback. */
+typedef enum : uint32_t {
+	kMVKGeometryKernelSetup,
+	kMVKGeometryKernelCopyIndexes,
+	kMVKGeometryKernelMakeCorners,
+	kMVKGeometryKernelXfbCount,
+	kMVKGeometryKernelXfbPlan,
+	kMVKGeometryKernelXfbWrite,
+	kMVKGeometryKernelXfbMakeDrawArgs,
+	kMVKGeometryKernelXfbCopyOffset,
+	kMVKGeometryKernelXfbUpdateQuery,
+	kMVKGeometryKernelXfbCopyQueryResults,
+	kMVKGeometryKernelCount
+} MVKGeometryKernel;
+#endif
 
 
 #pragma mark -
@@ -385,6 +403,11 @@ public:
 	/** Returns a new MTLComputePipelineState for converting a Uint8 index buffer to Uint16. */
 	id<MTLComputePipelineState> newConvertUint8IndicesMTLComputePipelineState(MVKVulkanAPIDeviceObject* owner);
 
+#if MVK_USE_EXTENDED_FEATURES
+	/** Returns a new MTLComputePipelineState for a kernel that supports geometry shaders or transform feedback. */
+	id<MTLComputePipelineState> newGeometryKernelMTLComputePipelineState(MVKGeometryKernel kernel, MVKVulkanAPIDeviceObject* owner);
+#endif
+
 
 #pragma mark Construction
 
@@ -407,5 +430,9 @@ protected:
 														   MVKVulkanAPIDeviceObject* owner);
 
 	id<MTLLibrary> _mtlLibrary;
+#if MVK_USE_EXTENDED_FEATURES
+	id<MTLLibrary> _mtlGeometryLibrary = nil;
+	std::mutex _geometryLibraryLock;
+#endif
 	MVKDeviceMemory* _transferImageMemory;
 };

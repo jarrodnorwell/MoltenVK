@@ -52,6 +52,11 @@ public:
     /** Begins the specified query. */
     virtual void beginQuery(uint32_t query, VkQueryControlFlags flags, MVKCommandEncoder* cmdEncoder) {}
 
+#if MVK_USE_EXTENDED_FEATURES
+	/** Begins the specified query, for a specific vertex stream. */
+	virtual void beginIndexedQuery(uint32_t query, VkQueryControlFlags flags, uint32_t index, MVKCommandEncoder* cmdEncoder) { beginQuery(query, flags, cmdEncoder); }
+#endif
+
     /** Ends the specified query. */
     virtual void endQuery(uint32_t query, MVKCommandEncoder* cmdEncoder);
 
@@ -241,6 +246,43 @@ public:
 protected:
 	void propagateDebugName() override {}
 };
+
+
+#if MVK_USE_EXTENDED_FEATURES
+#pragma mark -
+#pragma mark MVKTransformFeedbackQueryPool
+
+/** A Vulkan query pool that counts the primitives written by, and needed by, transform feedback. */
+class MVKTransformFeedbackQueryPool : public MVKQueryPool {
+
+public:
+
+	/** Returns the MTLBuffer used to hold query results. */
+	id<MTLBuffer> getResultMTLBuffer() const { return _resultMTLBuffer; }
+
+	/** Returns the offset of the specified query in the results MTLBuffer. */
+	NSUInteger getResultOffset(uint32_t query) const { return (NSUInteger)query * _queryElementCount * kMVKQuerySlotSizeInBytes; }
+
+	void beginQuery(uint32_t query, VkQueryControlFlags flags, MVKCommandEncoder* cmdEncoder) override;
+	void beginIndexedQuery(uint32_t query, VkQueryControlFlags flags, uint32_t index, MVKCommandEncoder* cmdEncoder) override;
+	void endQuery(uint32_t query, MVKCommandEncoder* cmdEncoder) override;
+	void resetResults(uint32_t firstQuery, uint32_t queryCount, MVKCommandEncoder* cmdEncoder) override;
+
+#pragma mark Construction
+
+	MVKTransformFeedbackQueryPool(MVKDevice* device, const VkQueryPoolCreateInfo* pCreateInfo);
+
+	~MVKTransformFeedbackQueryPool() override;
+
+protected:
+	void propagateDebugName() override;
+	NSData* getQuerySourceData(uint32_t firstQuery, uint32_t queryCount) override;
+	id<MTLBuffer> getResultBuffer(MVKCommandEncoder* cmdEncoder, uint32_t firstQuery, uint32_t queryCount, NSUInteger& offset) override;
+	id<MTLComputeCommandEncoder> encodeComputeCopyResults(MVKCommandEncoder* cmdEncoder, uint32_t firstQuery, uint32_t queryCount, uint32_t index) override;
+
+	id<MTLBuffer> _resultMTLBuffer;
+};
+#endif
 
 
 #pragma mark -

@@ -86,6 +86,10 @@ static constexpr uint32_t   kMVKMaxSwapchainImageCount = 3;
 static constexpr uint32_t   kMVKMaxColorAttachmentCount = 8;
 static constexpr uint32_t   kMVKMaxViewportScissorCount = 16;
 static constexpr uint32_t   kMVKMaxDescriptorSetCount = SPIRV_CROSS_NAMESPACE::kMaxArgumentBuffers;
+#if MVK_USE_EXTENDED_FEATURES
+static constexpr uint32_t   kMVKMaxTransformFeedbackBufferCount = 4;
+static constexpr uint32_t   kMVKMaxTransformFeedbackStreamCount = 4;
+#endif
 static constexpr uint32_t   kMVKMaxTextureCount = 128; // Maximum value across all GPUs in Metal feature set tables
 static constexpr uint32_t   kMVKMaxBufferCount = 31;
 static constexpr uint32_t   kMVKMaxSamplerCount = 16;

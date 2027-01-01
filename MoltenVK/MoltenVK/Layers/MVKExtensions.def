@@ -146,7 +146,11 @@ MVK_EXTENSION(EXT_external_memory_metal,                EXT_EXTERNAL_MEMORY_META
 MVK_EXTENSION(EXT_fragment_shader_interlock,            EXT_FRAGMENT_SHADER_INTERLOCK,            DEVICE,   10.13, 11.0,  1.0)
 MVK_EXTENSION(EXT_global_priority,                      EXT_GLOBAL_PRIORITY,                      DEVICE,   10.11,  8.0,  1.0)
 MVK_EXTENSION(EXT_global_priority_query,                EXT_GLOBAL_PRIORITY_QUERY,                DEVICE,   10.11,  8.0,  1.0)
+#if MVK_USE_EXTENDED_FEATURES
+MVK_EXTENSION(EXT_hdr_metadata,                         EXT_HDR_METADATA,                         DEVICE,   10.15, 16.0, MVK_NA)
+#else
 MVK_EXTENSION(EXT_hdr_metadata,                         EXT_HDR_METADATA,                         DEVICE,   10.15, MVK_NA, MVK_NA)
+#endif
 MVK_EXTENSION(EXT_headless_surface,                     EXT_HEADLESS_SURFACE,                     INSTANCE, 10.11,  8.0,  1.0)
 MVK_EXTENSION(EXT_host_image_copy,                      EXT_HOST_IMAGE_COPY,                      DEVICE,   10.11,  8.0,  1.0)
 MVK_EXTENSION(EXT_host_query_reset,                     EXT_HOST_QUERY_RESET,                     DEVICE,   10.11,  8.0,  1.0)
@@ -191,6 +195,20 @@ MVK_EXTENSION(EXT_texture_compression_astc_hdr,         EXT_TEXTURE_COMPRESSION_
 MVK_EXTENSION(EXT_tooling_info,                         EXT_TOOLING_INFO,                         DEVICE,   10.11,  8.0,  1.0)
 MVK_EXTENSION(EXT_vertex_attribute_divisor,             EXT_VERTEX_ATTRIBUTE_DIVISOR,             DEVICE,   10.11,  8.0,  1.0)
 MVK_EXTENSION(EXT_ycbcr_2plane_444_formats,             EXT_YCBCR_2PLANE_444_FORMATS,             DEVICE,   10.11,  8.0,  1.0)
+#if MVK_USE_EXTENDED_FEATURES
+MVK_EXTENSION(KHR_unified_image_layouts,                KHR_UNIFIED_IMAGE_LAYOUTS,                DEVICE,   10.11,  8.0,  1.0)
+MVK_EXTENSION(EXT_depth_bias_control,                   EXT_DEPTH_BIAS_CONTROL,                   DEVICE,   10.11,  8.0,  1.0)
+MVK_EXTENSION(EXT_external_memory_acquire_unmodified,   EXT_EXTERNAL_MEMORY_ACQUIRE_UNMODIFIED,   DEVICE,   10.11,  8.0,  1.0)
+MVK_EXTENSION(EXT_frame_boundary,                       EXT_FRAME_BOUNDARY,                       DEVICE,   10.11,  8.0,  1.0)
+MVK_EXTENSION(EXT_memory_priority,                      EXT_MEMORY_PRIORITY,                      DEVICE,   10.11,  8.0,  1.0)
+MVK_EXTENSION(EXT_pageable_device_local_memory,         EXT_PAGEABLE_DEVICE_LOCAL_MEMORY,         DEVICE,   10.11,  8.0,  1.0)
+MVK_EXTENSION(EXT_queue_family_foreign,                 EXT_QUEUE_FAMILY_FOREIGN,                 DEVICE,   10.11,  8.0,  1.0)
+MVK_EXTENSION(EXT_transform_feedback,                   EXT_TRANSFORM_FEEDBACK,                   DEVICE,   10.11,  8.0,  1.0)
+MVK_EXTENSION(GOOGLE_decorate_string,                   GOOGLE_DECORATE_STRING,                   DEVICE,   10.11,  8.0,  1.0)
+MVK_EXTENSION(GOOGLE_hlsl_functionality1,               GOOGLE_HLSL_FUNCTIONALITY_1,              DEVICE,   10.11,  8.0,  1.0)
+MVK_EXTENSION(GOOGLE_surfaceless_query,                 GOOGLE_SURFACELESS_QUERY,                 INSTANCE, 10.11,  8.0,  1.0)
+MVK_EXTENSION(GOOGLE_user_type,                         GOOGLE_USER_TYPE,                         DEVICE,   10.11,  8.0,  1.0)
+#endif
 MVK_EXTENSION(AMD_draw_indirect_count,                  AMD_DRAW_INDIRECT_COUNT,                  DEVICE,   MVK_NA, MVK_NA, MVK_NA)
 MVK_EXTENSION(AMD_gpu_shader_half_float,                AMD_GPU_SHADER_HALF_FLOAT,                DEVICE,   10.11,  8.0,  1.0)
 MVK_EXTENSION(AMD_negative_viewport_height,             AMD_NEGATIVE_VIEWPORT_HEIGHT,             DEVICE,   10.11,  8.0,  1.0)

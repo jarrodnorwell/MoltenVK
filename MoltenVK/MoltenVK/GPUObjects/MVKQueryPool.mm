@@ -131,6 +131,18 @@ VkResult MVKQueryPool::getResult(uint32_t query, NSData* srcData, uint32_t srcDa
 	bool shouldOutput64Bit = mvkAreAllFlagsEnabled(flags, VK_QUERY_RESULT_64_BIT);
 
 	// Output the results of this query
+#if MVK_USE_EXTENDED_FEATURES
+	if (shouldOutput && _queryElementCount > 1) {
+		auto* rsltVals = (uint64_t*)srcData.bytes + (size_t)(query - srcDataQueryOffset) * _queryElementCount;
+		for (uint32_t i = 0; i < _queryElementCount; i++) {
+			if (shouldOutput64Bit) {
+				((uint64_t*)pDstData)[i] = rsltVals[i];
+			} else {
+				((uint32_t*)pDstData)[i] = (uint32_t)rsltVals[i];
+			}
+		}
+	} else
+#endif
 	if (shouldOutput) {
 		uint64_t rsltVal = ((uint64_t*)srcData.bytes)[query - srcDataQueryOffset];
 		if (shouldOutput64Bit) {
@@ -175,6 +187,11 @@ void MVKQueryPool::encodeCopyResults(MVKCommandEncoder* cmdEncoder,
 		// TODO: In the case where none of the queries is ready, we can fill with 0.
 	} else {
 		id<MTLComputePipelineState> mtlCopyResultsState = cmdEncoder->getCommandEncodingPool()->getCmdCopyQueryPoolResultsMTLComputePipelineState();
+#if MVK_USE_EXTENDED_FEATURES
+		if (_queryElementCount > 1) {
+			mtlCopyResultsState = cmdEncoder->getCommandEncodingPool()->getGeometryKernelMTLComputePipelineState(kMVKGeometryKernelXfbCopyQueryResults);
+		}
+#endif
 		MVKMetalComputeCommandEncoderState& state = cmdEncoder->getMtlCompute();
 		id<MTLComputeCommandEncoder> mtlComputeCmdEnc = encodeComputeCopyResults(cmdEncoder, firstQuery, queryCount, 0);
 		state.bindPipeline(mtlComputeCmdEnc, mtlCopyResultsState);
@@ -299,6 +316,72 @@ MVKOcclusionQueryPool::MVKOcclusionQueryPool(MVKDevice* device,
 MVKOcclusionQueryPool::~MVKOcclusionQueryPool() {
     [_visibilityResultMTLBuffer release];
 };
+
+
+#if MVK_USE_EXTENDED_FEATURES
+#pragma mark -
+#pragma mark MVKTransformFeedbackQueryPool
+
+void MVKTransformFeedbackQueryPool::propagateDebugName() { setMetalObjectLabel(_resultMTLBuffer, _debugName); }
+
+void MVKTransformFeedbackQueryPool::beginQuery(uint32_t query, VkQueryControlFlags flags, MVKCommandEncoder* cmdEncoder) {
+	beginIndexedQuery(query, flags, 0, cmdEncoder);
+}
+
+void MVKTransformFeedbackQueryPool::beginIndexedQuery(uint32_t query, VkQueryControlFlags flags, uint32_t index, MVKCommandEncoder* cmdEncoder) {
+	MVKQueryPool::beginQuery(query, flags, cmdEncoder);
+	cmdEncoder->beginTransformFeedbackQuery(this, query, index);
+}
+
+void MVKTransformFeedbackQueryPool::endQuery(uint32_t query, MVKCommandEncoder* cmdEncoder) {
+	cmdEncoder->endTransformFeedbackQuery(this, query);
+	MVKQueryPool::endQuery(query, cmdEncoder);
+}
+
+void MVKTransformFeedbackQueryPool::resetResults(uint32_t firstQuery, uint32_t queryCount, MVKCommandEncoder* cmdEncoder) {
+	MVKQueryPool::resetResults(firstQuery, queryCount, cmdEncoder);
+
+	NSUInteger offset = getResultOffset(firstQuery);
+	NSUInteger byteCount = getResultOffset(queryCount);
+	if (byteCount == 0) { return; }
+	if (cmdEncoder) {
+		[cmdEncoder->getMTLBlitEncoder(kMVKCommandUseResetQueryPool) fillBuffer: _resultMTLBuffer range: NSMakeRange(offset, byteCount) value: 0];
+	} else {	// Host-side reset
+		mvkClear((char*)_resultMTLBuffer.contents + offset, byteCount);
+	}
+}
+
+NSData* MVKTransformFeedbackQueryPool::getQuerySourceData(uint32_t firstQuery, uint32_t queryCount) {
+	return [NSData dataWithBytesNoCopy: (void*)((uintptr_t)_resultMTLBuffer.contents + getResultOffset(firstQuery))
+								length: getResultOffset(queryCount)
+						  freeWhenDone: false];
+}
+
+id<MTLBuffer> MVKTransformFeedbackQueryPool::getResultBuffer(MVKCommandEncoder*, uint32_t firstQuery, uint32_t, NSUInteger& offset) {
+	offset = getResultOffset(firstQuery);
+	return _resultMTLBuffer;
+}
+
+id<MTLComputeCommandEncoder> MVKTransformFeedbackQueryPool::encodeComputeCopyResults(MVKCommandEncoder* cmdEncoder, uint32_t firstQuery, uint32_t, uint32_t index) {
+	id<MTLComputeCommandEncoder> mtlCmdEnc = cmdEncoder->getMTLComputeEncoder(kMVKCommandUseCopyQueryPoolResults);
+	cmdEncoder->getMtlCompute().bindBuffer(mtlCmdEnc, _resultMTLBuffer, getResultOffset(firstQuery), index);
+	return mtlCmdEnc;
+}
+
+MVKTransformFeedbackQueryPool::MVKTransformFeedbackQueryPool(MVKDevice* device, const VkQueryPoolCreateInfo* pCreateInfo) :
+	MVKQueryPool(device, pCreateInfo, 2) {
+
+	_resultMTLBuffer = [getMTLDevice() newBufferWithLength: getResultOffset(pCreateInfo->queryCount)
+												   options: MTLResourceStorageModeShared | MTLResourceCPUCacheModeDefaultCache];     // retained
+	getDevice()->makeResident(_resultMTLBuffer);
+	[_resultMTLBuffer setLabel: @"Transform Feedback Query Result Buffer"];
+}
+
+MVKTransformFeedbackQueryPool::~MVKTransformFeedbackQueryPool() {
+	getDevice()->removeResidency(_resultMTLBuffer);
+	[_resultMTLBuffer release];
+}
+#endif
 
 
 #pragma mark -

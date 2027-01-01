@@ -320,7 +320,7 @@ void MVKSwapchain::setLayerNeedsDisplay(const VkPresentRegionKHR* pRegion) {
 	}
 }
 
-#if MVK_MACOS
+#if MVK_MACOS || (MVK_USE_EXTENDED_FEATURES && MVK_IOS)
 struct CIE1931XY {
 	uint16_t x;
 	uint16_t y;
@@ -336,7 +336,7 @@ static inline CIE1931XY VkXYColorEXTToCIE1931XY(VkXYColorEXT xy) {
 #endif
 
 void MVKSwapchain::setHDRMetadataEXT(const VkHdrMetadataEXT& metadata) {
-#if MVK_MACOS
+#if MVK_MACOS || (MVK_USE_EXTENDED_FEATURES && MVK_IOS)
 	// We were given metadata as floats, but CA wants it as specified in H.265.
 	// More specifically, it wants "Mastering display colour volume" (D.2.28) and
 	// "Content light level information" (D.2.35) SEI messages, with big-endian
@@ -373,6 +373,9 @@ void MVKSwapchain::setHDRMetadataEXT(const VkHdrMetadataEXT& metadata) {
 	lightLevel.max_pic_average_light_level = OSSwapHostToBigInt16((uint16_t)metadata.maxFrameAverageLightLevel);
 	NSData* colorVolData = [[NSData alloc] initWithBytes: &colorVol length: sizeof(colorVol)];
 	NSData* lightLevelData = [[NSData alloc] initWithBytes: &lightLevel length: sizeof(lightLevel)];
+#if MVK_IOS
+	if ( !mvkOSVersionIsAtLeast(16.0) ) { [colorVolData release]; [lightLevelData release]; return; }
+#endif
     @autoreleasepool {
         CAEDRMetadata* caMetadata = [CAEDRMetadata HDR10MetadataWithDisplayInfo: colorVolData
                                                                     contentInfo: lightLevelData

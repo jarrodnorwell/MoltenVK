@@ -18,6 +18,7 @@
 
 #include "MVKCommandResourceFactory.h"
 #include "MVKCommandPipelineStateFactoryShaderSource.h"
+#include "MVKGeometryShaderSource.h"
 #include "MVKImage.h"
 #include "MVKPipeline.h"
 #include "MVKFoundation.h"
@@ -633,6 +634,48 @@ id<MTLComputePipelineState> MVKCommandResourceFactory::newConvertUint8IndicesMTL
 	return newMTLComputePipelineState("convertUint8Indices", owner);
 }
 
+#if MVK_USE_EXTENDED_FEATURES
+id<MTLComputePipelineState> MVKCommandResourceFactory::newGeometryKernelMTLComputePipelineState(MVKGeometryKernel kernel, MVKVulkanAPIDeviceObject* owner) {
+	static NSString* const kernelNames[] = {
+		@"geoSetup",
+		@"geoCopyIndexes",
+		@"geoMakeCorners",
+		@"xfbCount",
+		@"xfbPlan",
+		@"xfbWrite",
+		@"xfbMakeDrawArgs",
+		@"xfbCopyOffset",
+		@"xfbUpdateQuery",
+		@"xfbCopyQueryResults",
+	};
+	static_assert(sizeof(kernelNames) / sizeof(kernelNames[0]) == kMVKGeometryKernelCount, "Every MVKGeometryKernel must have a name.");
+
+	@autoreleasepool {
+		// Most apps do not use these kernels, so only compile them when needed.
+		{
+			lock_guard<mutex> lock(_geometryLibraryLock);
+			if ( !_mtlGeometryLibrary ) {
+				NSError* err = nil;
+				_mtlGeometryLibrary = [getMTLDevice() newLibraryWithSource: _MVKGeometryShaderSource
+																   options: getDevice()->getMTLCompileOptions()
+																	 error: &err];    // retained
+				if ( !_mtlGeometryLibrary ) {
+					reportError(VK_ERROR_INITIALIZATION_FAILED, "Could not compile geometry kernels (Error code %li):\n%s", (long)err.code, err.localizedDescription.UTF8String);
+					return nil;
+				}
+			}
+		}
+		id<MTLFunction> mtlFunc = [[_mtlGeometryLibrary newFunctionWithName: kernelNames[kernel]] autorelease];
+		MTLComputePipelineDescriptor* plDesc = [[MTLComputePipelineDescriptor new] autorelease];
+		plDesc.computeFunction = mtlFunc;
+		MVKComputePipelineCompiler* plc = new MVKComputePipelineCompiler(owner);
+		id<MTLComputePipelineState> cps = plc->newMTLComputePipelineState(plDesc);		// retained
+		plc->destroy();
+		return cps;
+	}
+}
+#endif
+
 
 #pragma mark Support methods
 
@@ -732,5 +775,9 @@ void MVKCommandResourceFactory::initImageDeviceMemory() {
 MVKCommandResourceFactory::~MVKCommandResourceFactory() {
 	[_mtlLibrary release];
 	_mtlLibrary = nil;
+#if MVK_USE_EXTENDED_FEATURES
+	[_mtlGeometryLibrary release];
+	_mtlGeometryLibrary = nil;
+#endif
 	if (_transferImageMemory) { _transferImageMemory->destroy(); }
 }

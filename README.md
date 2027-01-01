@@ -324,6 +324,29 @@ Functionality added with `MVK_USE_METAL_PRIVATE_API` enabled includes:
 - `VkGraphicsPipelineRasterizationCreateInfo::sampleMask`, using `MTLRenderPipelineDescriptor.sampleMask` instead of emulating it in the fragment shader
 
 
+<a name="extended_features"></a>
+### Emulating Geometry Shaders and Transform Feedback
+
+_Metal_ has no equivalent for some _Vulkan_ features, including geometry shaders and transform feedback.
+You can optionally build **MoltenVK** to emulate these, by setting the build setting `MVK_USE_EXTENDED_FEATURES=1`
+(or the *CMake* option `-DMVK_USE_EXTENDED_FEATURES=ON`). Unlike `MVK_USE_METAL_PRIVATE_API`, only public _Metal_
+API calls are used, so the app can still be distributed via _Apple_ App Stores.
+
+Functionality added with `MVK_USE_EXTENDED_FEATURES` enabled includes:
+- `VkPhysicalDeviceFeatures::geometryShader`, where the vertex and geometry shaders run as _Metal_ compute kernels
+- `VK_EXT_transform_feedback`
+- Other extensions marked as requiring `MVK_USE_EXTENDED_FEATURES` in the
+  *[MoltenVK Runtime User Guide](Docs/MoltenVK_Runtime_UserGuide.md)*
+
+The emulation has the following limitations:
+- Every draw that uses a geometry shader splits the _Metal_ render pass, which is costly on a tile-based GPU.
+- Geometry shaders and transform feedback cannot be combined with tessellation.
+- Geometry shaders cannot be used in a multiview render pass, and cannot use 64-bit floating-point varyings.
+- When a pipeline without a geometry shader writes to transform feedback, its vertex shader runs twice for each draw,
+  once to capture and once to rasterize. Any writes to storage buffers or images also happen twice.
+- The output of an indirect geometry draw is limited to 128 MB, and its input to one million vertices.
+
+
 <a name="install_vksdk"></a>
 ### Install **MoltenVK** to Replace the _Vulkan SDK_ `libMoltenVK.dylib`
 

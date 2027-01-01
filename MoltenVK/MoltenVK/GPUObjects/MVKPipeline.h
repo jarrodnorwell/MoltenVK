@@ -29,6 +29,9 @@
 #include "MVKInlineArray.h"
 #include <MoltenVKShaderConverter/SPIRVReflection.h>
 #include <MoltenVKShaderConverter/SPIRVToMSLConverter.h>
+#if MVK_USE_EXTENDED_FEATURES
+#include <MoltenVKShaderConverter/SPIRVGeometryLowering.h>
+#endif
 #include <unordered_map>
 #include <unordered_set>
 #include <ostream>
@@ -250,6 +253,34 @@ public:
 	/** Returns whether this pipeline has tessellation shaders. */
 	bool isTessellationPipeline() { return _isTessellationPipeline; }
 
+#if MVK_USE_EXTENDED_FEATURES
+	/**
+	 * Returns whether this pipeline emulates a geometry shader. The stages of a geometry pipeline mirror those of a
+	 * tessellation pipeline. The vertex shader, and then the geometry shader, run as compute kernels, and share the
+	 * state of the tessellation vertex and control stages. Rasterization uses a generated vertex function, which
+	 * shares the state of the tessellation evaluation stage.
+	 */
+	bool isGeometryPipeline() const { return _isGeometryPipeline; }
+
+	/** Returns the layout of the records written by the vertex kernel of a geometry pipeline. */
+	const mvk::SPIRVVertexLayout& getVertexLayout() const { return _vertexLayout; }
+
+	/** Returns the layout of the records written by the geometry kernel of a geometry pipeline. */
+	const mvk::SPIRVGeometryLayout& getGeometryLayout() const { return _geometryLayout; }
+
+	/** Returns whether the input topology of a geometry pipeline is determined dynamically. */
+	bool hasDynamicInputTopology() const { return _hasDynamicInputTopology; }
+
+	/**
+	 * Returns the geometry pipeline that captures transform feedback for this pipeline, or nullptr if
+	 * nothing is captured. This is either this pipeline, if it already has a geometry shader, or a
+	 * nested pipeline that doesn't rasterize, and that passes primitives straight to transform feedback.
+	 */
+	MVKGraphicsPipeline* getTransformFeedbackPipeline() {
+		return _isGeometryPipeline ? (_geometryLayout.isCaptured() ? this : nullptr) : _transformFeedbackPipeline;
+	}
+#endif
+
 	/** Returns the number of output tessellation patch control points. */
 	uint32_t getOutputControlPointCount() { return _outputControlPointCount; }
 
@@ -325,7 +356,11 @@ public:
 	MVKGraphicsPipeline(MVKDevice* device,
 						MVKPipelineCache* pipelineCache,
 						MVKPipeline* parent,
-						const VkGraphicsPipelineCreateInfo* pCreateInfo);
+						const VkGraphicsPipelineCreateInfo* pCreateInfo
+#if MVK_USE_EXTENDED_FEATURES
+						, bool isTransformFeedbackOnly = false
+#endif
+						);
 
 	~MVKGraphicsPipeline() override;
 
@@ -372,6 +407,25 @@ protected:
 								  const char* pStageName);
 	void populateRenderingAttachmentInfo(const VkGraphicsPipelineCreateInfo* pCreateInfo);
 
+#if MVK_USE_EXTENDED_FEATURES
+	bool initGeometryShaders(const VkGraphicsPipelineCreateInfo* pCreateInfo,
+							 const VkPipelineShaderStageCreateInfo* pVertexSS,
+							 const VkPipelineShaderStageCreateInfo* pGeometrySS,
+							 const VkPipelineShaderStageCreateInfo* pFragmentSS);
+	bool replaceShaderModule(MVKShaderModule*& shaderModule, bool& ownsShaderModule, const std::vector<uint32_t>& spirv);
+	void initGeometryPipelineStates(const VkGraphicsPipelineCreateInfo* pCreateInfo,
+									const VkPipelineShaderStageCreateInfo* pVertexSS, VkPipelineCreationFeedback* pVertexFB,
+									const VkPipelineShaderStageCreateInfo* pGeometrySS, VkPipelineCreationFeedback* pGeometryFB,
+									const VkPipelineShaderStageCreateInfo* pFragmentSS, VkPipelineCreationFeedback* pFragmentFB);
+	bool addGeometryShaderToPipeline(MTLComputePipelineDescriptor* plDesc,
+									 mvk::SPIRVToMSLConversionConfiguration& shaderConfig,
+									 const VkPipelineShaderStageCreateInfo* pGeometrySS,
+									 VkPipelineCreationFeedback* pGeometryFB);
+	bool addGeometryRasterShaderToPipeline(MTLRenderPipelineDescriptor* plDesc,
+										   mvk::SPIRVToMSLConversionConfiguration& shaderConfig,
+										   const VkPipelineShaderStageCreateInfo*& pFragmentSS);
+#endif
+
 	MVKRenderStateFlags _dynamicStateFlags;
 	MVKRenderStateFlags _staticStateFlags;
 	MVKRenderStateData _staticStateData;
@@ -406,6 +460,15 @@ protected:
 	bool _ownsTessCtlModule = false;
 	bool _ownsTessEvalModule = false;
 	bool _ownsFragmentModule = false;
+
+#if MVK_USE_EXTENDED_FEATURES
+	mvk::SPIRVVertexLayout _vertexLayout;
+	mvk::SPIRVGeometryLayout _geometryLayout;
+	MVKGraphicsPipeline* _transformFeedbackPipeline = nullptr;
+	bool _isGeometryPipeline = false;
+	bool _isTransformFeedbackOnly = false;
+	bool _hasDynamicInputTopology = false;
+#endif
 
 	uint8_t _primitiveTopologyClass;
 	bool _isRasterizing = false;

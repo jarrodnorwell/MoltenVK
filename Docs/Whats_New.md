@@ -23,6 +23,22 @@ Released TBD
   - `VK_EXT_multi_draw`
   - `VK_EXT_nested_command_buffer`
   - `VK_EXT_ycbcr_2plane_444_formats`
+- Add `MVK_USE_EXTENDED_FEATURES` build setting to emulate _Vulkan_ features that have no _Metal_ equivalent, using
+  only public _Metal_ API calls. When enabled in a **MoltenVK** build, adds support for the following:
+  - `VkPhysicalDeviceFeatures::geometryShader`
+  - `VK_EXT_depth_bias_control`
+  - `VK_EXT_external_memory_acquire_unmodified`
+  - `VK_EXT_frame_boundary`
+  - `VK_EXT_hdr_metadata` on iOS 16 and above
+  - `VK_EXT_memory_priority`
+  - `VK_EXT_pageable_device_local_memory`
+  - `VK_EXT_queue_family_foreign`
+  - `VK_EXT_transform_feedback`
+  - `VK_GOOGLE_decorate_string`
+  - `VK_GOOGLE_hlsl_functionality1`
+  - `VK_GOOGLE_surfaceless_query`
+  - `VK_GOOGLE_user_type`
+  - `VK_KHR_unified_image_layouts`
 - Fix inconsistent image `memoryTypeBits` when `VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT` is used.
 - Fix shader stage interface matching of 16-bit floating point variables.
 - Fix spurious warning about blending on attachment formats that do not support it.

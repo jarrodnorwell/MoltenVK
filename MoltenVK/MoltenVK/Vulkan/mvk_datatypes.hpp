@@ -77,6 +77,15 @@ MTLMultisampleStencilResolveFilter mvkMTLMultisampleStencilResolveFilterFromVkRe
 MVKShaderStage mvkShaderStageFromVkShaderStageFlagBitsInObj(VkShaderStageFlagBits vkStage, MVKBaseObject* mvkObj);
 #define mvkShaderStageFromVkShaderStageFlagBits(vkStage) mvkShaderStageFromVkShaderStageFlagBitsInObj(vkStage, this)
 
+/** Returns all of the Vulkan shader stages whose resources are tracked by the MoltenVK shader stage. */
+static inline VkShaderStageFlags mvkVkShaderStageFlagsFromMVKShaderStage(MVKShaderStage mvkStage) {
+	VkShaderStageFlags vkStages = mvkVkShaderStageFlagBitsFromMVKShaderStage(mvkStage);
+#if MVK_USE_EXTENDED_FEATURES
+	if (mvkStage == kMVKShaderStageTessCtl) { vkStages |= VK_SHADER_STAGE_GEOMETRY_BIT; }
+#endif
+	return vkStages;
+}
+
 MTLWinding mvkMTLWindingFromSpvExecutionModeInObj(uint32_t spvMode, MVKBaseObject* mvkObj);
 #define mvkMTLWindingFromSpvExecutionMode(spvMode) mvkMTLWindingFromSpvExecutionModeInObj(spvMode, this)
 

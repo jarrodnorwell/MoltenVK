@@ -113,6 +113,14 @@ MVK_DEVICE_FEATURE_EXTN(ProvokingVertex,                  PROVOKING_VERTEX,     
 MVK_DEVICE_FEATURE_EXTN(ShaderAtomicFloat,                SHADER_ATOMIC_FLOAT,                  EXT,  12)
 MVK_DEVICE_FEATURE_EXTN(TexelBufferAlignment,             TEXEL_BUFFER_ALIGNMENT,               EXT,   1)
 MVK_DEVICE_FEATURE_EXTN(Ycbcr2Plane444Formats,            YCBCR_2_PLANE_444_FORMATS,            EXT,   1)
+#if MVK_USE_EXTENDED_FEATURES
+MVK_DEVICE_FEATURE_EXTN(UnifiedImageLayouts,              UNIFIED_IMAGE_LAYOUTS,                KHR,   2)
+MVK_DEVICE_FEATURE_EXTN(DepthBiasControl,                 DEPTH_BIAS_CONTROL,                   EXT,   4)
+MVK_DEVICE_FEATURE_EXTN(FrameBoundary,                    FRAME_BOUNDARY,                       EXT,   1)
+MVK_DEVICE_FEATURE_EXTN(MemoryPriority,                   MEMORY_PRIORITY,                      EXT,   1)
+MVK_DEVICE_FEATURE_EXTN(PageableDeviceLocalMemory,        PAGEABLE_DEVICE_LOCAL_MEMORY,         EXT,   1)
+MVK_DEVICE_FEATURE_EXTN(TransformFeedback,                TRANSFORM_FEEDBACK,                   EXT,   2)
+#endif
 MVK_DEVICE_FEATURE_EXTN(ShaderIntegerFunctions2,          SHADER_INTEGER_FUNCTIONS_2,           INTEL, 1)
 
 #pragma pop_macro("INTEL")

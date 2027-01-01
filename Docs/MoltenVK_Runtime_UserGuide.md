@@ -321,6 +321,8 @@ In addition to core *Vulkan* functionality, **MoltenVK**  also supports the foll
 - `VK_KHR_synchronization2`
 - `VK_KHR_timeline_semaphore`
 - `VK_KHR_uniform_buffer_standard_layout`
+- `VK_KHR_unified_image_layouts`
+  - *Requires a build of MoltenVK with `MVK_USE_EXTENDED_FEATURES` enabled.*
 - `VK_KHR_variable_pointers`
 - `VK_KHR_vertex_attribute_divisor`
 - `VK_KHR_vulkan_memory_model`
@@ -334,6 +336,8 @@ In addition to core *Vulkan* functionality, **MoltenVK**  also supports the foll
 - `VK_EXT_debug_marker`
 - `VK_EXT_debug_report`
 - `VK_EXT_debug_utils`
+- `VK_EXT_depth_bias_control`
+  - *Requires a build of MoltenVK with `MVK_USE_EXTENDED_FEATURES` enabled.*
 - `VK_EXT_depth_clip_control`
 - `VK_EXT_depth_clip_enable`
 - `VK_EXT_descriptor_indexing`
@@ -346,14 +350,18 @@ In addition to core *Vulkan* functionality, **MoltenVK**  also supports the foll
   - *Primitive restart is always enabled, as Metal does not support disabling it (`VK_DYNAMIC_STATE_PRIMITIVE_RESTART_ENABLE_EXT`).*
 - `VK_EXT_extended_dynamic_state3`
   - *Metal does not support `VK_POLYGON_MODE_POINT`*
+- `VK_EXT_external_memory_acquire_unmodified`
+  - *Requires a build of MoltenVK with `MVK_USE_EXTENDED_FEATURES` enabled.*
 - `VK_EXT_external_memory_host`
 - `VK_EXT_external_memory_metal`
 - `VK_EXT_fragment_shader_interlock`
   - *Requires Metal 2.0 and Raster Order Groups.*
+- `VK_EXT_frame_boundary`
+  - *Requires a build of MoltenVK with `MVK_USE_EXTENDED_FEATURES` enabled.*
 - `VK_EXT_global_priority`
 - `VK_EXT_global_priority_query`
 - `VK_EXT_hdr_metadata`
-  - *macOS only.*
+  - *macOS, or iOS 16 in a build of MoltenVK with `MVK_USE_EXTENDED_FEATURES` enabled.*
 - `VK_EXT_headless_surface`
 - `VK_EXT_host_image_copy`
 - `VK_EXT_host_query_reset`
@@ -369,12 +377,16 @@ In addition to core *Vulkan* functionality, **MoltenVK**  also supports the foll
 - `VK_EXT_load_store_op_none`
 - `VK_EXT_memory_budget`
   - *Requires Metal 2.0.*
+- `VK_EXT_memory_priority`
+  - *Requires a build of MoltenVK with `MVK_USE_EXTENDED_FEATURES` enabled.*
 - `VK_EXT_metal_objects`
 - `VK_EXT_metal_surface`
 - `VK_EXT_multi_draw`
 - `VK_EXT_nested_command_buffer`
 - `VK_EXT_non_seamless_cube_map`
   - *Requires a build of MoltenVK with `MVK_USE_METAL_PRIVATE_API` enabled.*
+- `VK_EXT_pageable_device_local_memory`
+  - *Requires a build of MoltenVK with `MVK_USE_EXTENDED_FEATURES` enabled.*
 - `VK_EXT_pipeline_creation_cache_control`
 - `VK_EXT_pipeline_creation_feedback`
 - `VK_EXT_pipeline_robustness`
@@ -385,6 +397,8 @@ In addition to core *Vulkan* functionality, **MoltenVK**  also supports the foll
 - `VK_EXT_private_data `
 - `VK_EXT_provoking_vertex`
   - *Requires a build of MoltenVK with `MVK_USE_METAL_PRIVATE_API` enabled.*
+- `VK_EXT_queue_family_foreign`
+  - *Requires a build of MoltenVK with `MVK_USE_EXTENDED_FEATURES` enabled.*
 - `VK_EXT_robustness2`
 - `VK_EXT_sample_locations`
 - `VK_EXT_sampler_filter_minmax`
@@ -412,6 +426,8 @@ In addition to core *Vulkan* functionality, **MoltenVK**  also supports the foll
 - `VK_EXT_texture_compression_astc_hdr`
   - *iOS and macOS, requires family 6 (A13) or better Apple GPU.*
 - `VK_EXT_tooling_info`
+- `VK_EXT_transform_feedback`
+  - *Requires a build of MoltenVK with `MVK_USE_EXTENDED_FEATURES` enabled.*
 - `VK_EXT_vertex_attribute_divisor`
 - `VK_EXT_ycbcr_2plane_444_formats`
 - `VK_AMD_gpu_shader_half_float`
@@ -420,7 +436,15 @@ In addition to core *Vulkan* functionality, **MoltenVK**  also supports the foll
   - *Requires Apple GPU.*
 - `VK_AMD_shader_trinary_minmax`
   - *Requires Metal 2.1.*
+- `VK_GOOGLE_decorate_string`
+  - *Requires a build of MoltenVK with `MVK_USE_EXTENDED_FEATURES` enabled.*
 - `VK_GOOGLE_display_timing`
+- `VK_GOOGLE_hlsl_functionality1`
+  - *Requires a build of MoltenVK with `MVK_USE_EXTENDED_FEATURES` enabled.*
+- `VK_GOOGLE_surfaceless_query`
+  - *Requires a build of MoltenVK with `MVK_USE_EXTENDED_FEATURES` enabled.*
+- `VK_GOOGLE_user_type`
+  - *Requires a build of MoltenVK with `MVK_USE_EXTENDED_FEATURES` enabled.*
 - `VK_IMG_format_pvrtc`
   - *Requires Apple GPU.*
 - `VK_INTEL_shader_integer_functions2`

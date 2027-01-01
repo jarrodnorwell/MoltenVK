@@ -142,6 +142,11 @@ public:
 	/** Returns a MTLComputePipelineState for converting a Uint8 index buffer to Uint16. */
 	id<MTLComputePipelineState> getConvertUint8IndicesMTLComputePipelineState();
 
+#if MVK_USE_EXTENDED_FEATURES
+	/** Returns a MTLComputePipelineState for a kernel that supports geometry shaders or transform feedback. */
+	id<MTLComputePipelineState> getGeometryKernelMTLComputePipelineState(MVKGeometryKernel kernel);
+#endif
+
 	/** Deletes all the internal resources. */
 	void clear();
 
@@ -184,4 +189,7 @@ protected:
 	id<MTLComputePipelineState> _mtlCopyQueryPoolResultsComputePipelineState = nil;
 	id<MTLComputePipelineState> _mtlAccumOcclusionQueryResultsComputePipelineState = nil;
 	id<MTLComputePipelineState> _mtlConvertUint8IndicesComputePipelineState = nil;
+#if MVK_USE_EXTENDED_FEATURES
+	id<MTLComputePipelineState> _mtlGeometryKernelComputePipelineStates[kMVKGeometryKernelCount] = {};
+#endif
 };
