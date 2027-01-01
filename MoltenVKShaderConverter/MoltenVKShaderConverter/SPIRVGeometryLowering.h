@@ -69,6 +69,7 @@ namespace mvk {
 		kSPIRVInterfaceTypeFloat,
 		kSPIRVInterfaceTypeInt,
 		kSPIRVInterfaceTypeUInt,
+		kSPIRVInterfaceTypeAny,		/**< Only used to describe color attachments. */
 	} SPIRVInterfaceType;
 
 	/** One scalar or vector within a shader interface, after any blocks, arrays and matrices are taken apart. */
@@ -166,6 +167,17 @@ namespace mvk {
 	 * Replaces any unsigned texel offsets with equivalent signed values.
 	 */
 	void makeTexelOffsetsSigned(std::vector<uint32_t>& spirv);
+
+	/**
+	 * Metal does not allow a fragment shader to output a different type of number than the color attachment holds.
+	 * Vulkan leaves the values that are written undefined, but still allows the draw. Changes any output whose type
+	 * doesn't match, so that the bits of its value are reinterpreted as the type of the color attachment.
+	 *
+	 * The attachmentTypes array is indexed by location. Returns whether anything was changed.
+	 */
+	bool matchFragmentOutputTypes(const std::vector<uint32_t>& spirv, const std::string& entryPoint,
+								  const std::vector<SPIRVInterfaceType>& attachmentTypes,
+								  std::vector<uint32_t>& outSPIRV);
 
 }
 #endif

@@ -95,6 +95,38 @@ public:
 		addCapability(spv::CapabilityShader);
 	}
 
+	/** Must be called after changing the order of the globals. */
+	void indexGlobals() {
+		_globalIndexes.clear();
+		for (size_t i = 0; i < globals.size(); i++) {
+			auto& g = globals[i];
+			switch (g.op) {
+				case spv::OpTypeForwardPointer:
+				case spv::OpLine:
+				case spv::OpNoLine:
+					break;
+				case spv::OpConstant:
+				case spv::OpSpecConstant:
+				case spv::OpConstantNull:
+				case spv::OpConstantComposite:
+				case spv::OpConstantTrue:
+				case spv::OpConstantFalse:
+				case spv::OpSpecConstantTrue:
+				case spv::OpSpecConstantFalse:
+				case spv::OpSpecConstantComposite:
+				case spv::OpSpecConstantOp:
+				case spv::OpVariable:
+				case spv::OpUndef:
+				case spv::OpExtInst:
+					_globalIndexes[g.words[1]] = i;
+					if (g.op == spv::OpConstant && g.words.size() == 3) { _constants[make_pair(g.words[0], g.words[2])] = g.words[1]; }
+					break;
+				default:
+					if ( !g.words.empty() ) { _globalIndexes[g.words[0]] = i; }
+					break;
+			}
+		}
+	}
 	uint32_t version() const { return header[1]; }
 	uint32_t newID() { return header[3]++; }
 
@@ -186,6 +218,7 @@ public:
 			case kSPIRVInterfaceTypeFloat:	return floatType(width);
 			case kSPIRVInterfaceTypeInt:	return intType(width);
 			case kSPIRVInterfaceTypeUInt:	return uintType(width);
+			default:						break;
 		}
 		return 0;
 	}
@@ -248,37 +281,6 @@ protected:
 	void addGlobal(uint32_t id, Instruction&& inst) {
 		_globalIndexes[id] = globals.size();
 		globals.push_back(std::move(inst));
-	}
-
-	void indexGlobals() {
-		for (size_t i = 0; i < globals.size(); i++) {
-			auto& g = globals[i];
-			switch (g.op) {
-				case spv::OpTypeForwardPointer:
-				case spv::OpLine:
-				case spv::OpNoLine:
-					break;
-				case spv::OpConstant:
-				case spv::OpSpecConstant:
-				case spv::OpConstantNull:
-				case spv::OpConstantComposite:
-				case spv::OpConstantTrue:
-				case spv::OpConstantFalse:
-				case spv::OpSpecConstantTrue:
-				case spv::OpSpecConstantFalse:
-				case spv::OpSpecConstantComposite:
-				case spv::OpSpecConstantOp:
-				case spv::OpVariable:
-				case spv::OpUndef:
-				case spv::OpExtInst:
-					_globalIndexes[g.words[1]] = i;
-					if (g.op == spv::OpConstant && g.words.size() == 3) { _constants[make_pair(g.words[0], g.words[2])] = g.words[1]; }
-					break;
-				default:
-					if ( !g.words.empty() ) { _globalIndexes[g.words[0]] = i; }
-					break;
-			}
-		}
 	}
 
 	unordered_map<uint32_t, size_t> _globalIndexes;
@@ -1357,6 +1359,143 @@ int32_t lowerFragmentPrimitiveID(const Words& spirv, const string& entryPoint, c
 	if ( !getDecoration(m, primIDVar, -1, spv::DecorationFlat) ) { m.decorate(primIDVar, spv::DecorationFlat); }
 	outSPIRV = m.serialize();
 	return location;
+}
+
+
+#pragma mark -
+#pragma mark Fragment outputs
+
+/** An output that must be changed to match its color attachment. */
+struct MismatchedOutput {
+	uint32_t variable;
+	uint32_t valueType;
+	uint32_t newValueType;
+	uint32_t newVariable;
+};
+
+static vector<MismatchedOutput> findMismatchedOutputs(ShaderLowering& sl, const vector<SPIRVInterfaceType>& attachmentTypes) {
+	SPIRVModule& m = sl.m;
+	vector<MismatchedOutput> outputs;
+	for (uint32_t var : sl.getInterfaceVariables(spv::StorageClassOutput)) {
+		auto* location = getDecoration(m, var, -1, spv::DecorationLocation);
+		if ( !location || *location >= attachmentTypes.size() ) { continue; }
+		SPIRVInterfaceType newType = attachmentTypes[*location];
+
+		uint32_t valueType = m.getGlobal(m.getGlobal(var)->words[0])->words[2];
+		const Instruction* type = m.getGlobal(valueType);
+		uint32_t vecSize = 1;
+		if (type->op == spv::OpTypeVector) {
+			vecSize = type->words[2];
+			type = m.getGlobal(type->words[1]);
+		}
+		SPIRVInterfaceType oldType;
+		switch (type->op) {
+			case spv::OpTypeFloat:	oldType = kSPIRVInterfaceTypeFloat; break;
+			case spv::OpTypeInt:	oldType = type->words[2] ? kSPIRVInterfaceTypeInt : kSPIRVInterfaceTypeUInt; break;
+			default:				continue;
+		}
+		if (oldType == newType || newType == kSPIRVInterfaceTypeAny) { continue; }
+
+		uint32_t width = type->words[1];
+		outputs.push_back({ var, valueType, m.vectorType(m.scalarType(newType, width), vecSize), 0 });
+	}
+	return outputs;
+}
+
+bool matchFragmentOutputTypes(const Words& spirv, const string& entryPoint,
+							  const vector<SPIRVInterfaceType>& attachmentTypes, Words& outSPIRV) {
+	// Most shaders match, and this is checked for every pipeline, so look at the declarations before parsing everything.
+	{
+		size_t end = 5;
+		while (end < spirv.size() && (spirv[end] & spv::OpCodeMask) != spv::OpFunction) {
+			uint32_t len = spirv[end] >> spv::WordCountShift;
+			if (len == 0) { return false; }
+			end += len;
+		}
+		if (end >= spirv.size()) { return false; }
+		ShaderLowering decls;
+		if ( !decls.parse(Words(spirv.begin(), spirv.begin() + end), spv::ExecutionModelFragment, entryPoint) ) { return false; }
+		if (findMismatchedOutputs(decls, attachmentTypes).empty()) { return false; }
+	}
+
+	ShaderLowering sl;
+	if ( !sl.parse(spirv, spv::ExecutionModelFragment, entryPoint) ) { return false; }
+	SPIRVModule& m = sl.m;
+	vector<MismatchedOutput> outputs = findMismatchedOutputs(sl, attachmentTypes);
+
+	// The shader now writes to a private variable, and the new output variable takes over the interface decorations.
+	unordered_set<uint32_t> privatePointers;
+	for (auto& out : outputs) {
+		out.newVariable = m.addVariable(spv::StorageClassOutput, out.newValueType);
+		uint32_t privateType = m.addPointerType(spv::StorageClassPrivate, out.valueType);
+		for (auto& g : m.globals) {
+			if (g.op == spv::OpVariable && g.words[1] == out.variable) {
+				g.words[0] = privateType;
+				g.words[2] = spv::StorageClassPrivate;
+			}
+		}
+		for (auto& a : m.annotations) {
+			if (a.op == spv::OpDecorate && a.words[0] == out.variable) {
+				switch (a.words[1]) {
+					case spv::DecorationLocation:
+					case spv::DecorationComponent:
+					case spv::DecorationIndex:
+						a.words[0] = out.newVariable;
+						break;
+					default:
+						break;
+				}
+			}
+		}
+		auto& iface = sl.entryPoint->words;
+		size_t ifaceStart;
+		SPIRVModule::wordsToString(iface, 2, &ifaceStart);
+		replace(iface.begin() + ifaceStart, iface.end(), out.variable, out.newVariable);
+		if (m.version() >= 0x00010400) { iface.push_back(out.variable); }
+		privatePointers.insert(out.variable);
+	}
+
+	// A variable must be declared after its type, but the new types were added after the existing variables.
+	vector<Instruction> moved;
+	auto& globals = m.globals;
+	for (auto it = globals.begin(); it != globals.end(); ) {
+		if (it->op == spv::OpVariable && privatePointers.count(it->words[1])) {
+			moved.push_back(*it);
+			it = globals.erase(it);
+		} else {
+			it++;
+		}
+	}
+	globals.insert(globals.end(), moved.begin(), moved.end());
+	m.indexGlobals();
+
+	vector<Instruction> code;
+	code.reserve(m.functions.size());
+	bool isEntryPoint = false;
+	for (auto& inst : m.functions) {
+		if (inst.op == spv::OpFunction) { isEntryPoint = inst.words[1] == sl.originalFunctionID; }
+
+		// Pointers to part of the output now point to private memory.
+		bool isPointer = inst.op == spv::OpAccessChain || inst.op == spv::OpInBoundsAccessChain || inst.op == spv::OpCopyObject;
+		if (isPointer && privatePointers.count(inst.words[2])) {
+			inst.words[0] = m.addPointerType(spv::StorageClassPrivate, m.getGlobal(inst.words[0])->words[2]);
+			privatePointers.insert(inst.words[1]);
+		}
+
+		if (isEntryPoint && inst.op == spv::OpReturn) {
+			for (auto& out : outputs) {
+				uint32_t value = m.newID();
+				uint32_t newValue = m.newID();
+				code.push_back({ spv::OpLoad, { out.valueType, value, out.variable } });
+				code.push_back({ spv::OpBitcast, { out.newValueType, newValue, value } });
+				code.push_back({ spv::OpStore, { out.newVariable, newValue } });
+			}
+		}
+		code.push_back(std::move(inst));
+	}
+	m.functions = std::move(code);
+	outSPIRV = m.serialize();
+	return true;
 }
 
 

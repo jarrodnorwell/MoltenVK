@@ -875,6 +875,13 @@ MVKGraphicsPipeline::MVKGraphicsPipeline(MVKDevice* device,
 	}
 #endif
 
+#if MVK_USE_EXTENDED_FEATURES
+	if (_isRasterizingColor && pFragmentSS && !matchFragmentOutputsToAttachments(pRendInfo, pFragmentSS)) {
+		_hasValidMTLPipelineStates = false;
+		return;
+	}
+#endif
+
 	// Tessellation - must ignore allowed bad pTessellationState pointer if not tess pipeline
 	_outputControlPointCount = reflectData.numControlPoints;
 	if (_isTessellationPipeline && pCreateInfo->pTessellationState)
@@ -2459,6 +2466,40 @@ bool MVKGraphicsPipeline::replaceShaderModule(MVKShaderModule*& shaderModule, bo
 		return false;
 	}
 	return true;
+}
+
+// Metal requires the types of the fragment shader outputs to match the formats of the color attachments.
+bool MVKGraphicsPipeline::matchFragmentOutputsToAttachments(const VkPipelineRenderingCreateInfo* pRendInfo,
+															const VkPipelineShaderStageCreateInfo* pFragmentSS) {
+	vector<SPIRVInterfaceType> types;
+	for (uint32_t caIdx = 0; caIdx < pRendInfo->colorAttachmentCount; caIdx++) {
+		uint32_t caLoc = _colorAttachmentLocations[caIdx];
+		VkFormat format = pRendInfo->pColorAttachmentFormats[caIdx];
+		if (caLoc == VK_ATTACHMENT_UNUSED || caLoc >= kMVKMaxColorAttachmentCount || format == VK_FORMAT_UNDEFINED) { continue; }
+		if (caLoc >= types.size()) { types.resize(caLoc + 1, kSPIRVInterfaceTypeAny); }
+		switch (getPixelFormats()->getFormatType(format)) {
+			case kMVKFormatColorInt8:
+			case kMVKFormatColorInt16:
+			case kMVKFormatColorInt32:
+				types[caLoc] = kSPIRVInterfaceTypeInt;
+				break;
+			case kMVKFormatColorUInt8:
+			case kMVKFormatColorUInt16:
+			case kMVKFormatColorUInt32:
+				types[caLoc] = kSPIRVInterfaceTypeUInt;
+				break;
+			case kMVKFormatColorHalf:
+			case kMVKFormatColorFloat:
+				types[caLoc] = kSPIRVInterfaceTypeFloat;
+				break;
+			default:
+				break;
+		}
+	}
+
+	vector<uint32_t> spirv;
+	if ( !matchFragmentOutputTypes(_fragmentModule->getSPIRV(), pFragmentSS->pName, types, spirv) ) { return true; }
+	return replaceShaderModule(_fragmentModule, _ownsFragmentModule, spirv);
 }
 
 // Replaces the shader modules with versions that exchange data through buffers.

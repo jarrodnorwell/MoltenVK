@@ -412,6 +412,8 @@ protected:
 							 const VkPipelineShaderStageCreateInfo* pVertexSS,
 							 const VkPipelineShaderStageCreateInfo* pGeometrySS,
 							 const VkPipelineShaderStageCreateInfo* pFragmentSS);
+	bool matchFragmentOutputsToAttachments(const VkPipelineRenderingCreateInfo* pRendInfo,
+										   const VkPipelineShaderStageCreateInfo* pFragmentSS);
 	bool replaceShaderModule(MVKShaderModule*& shaderModule, bool& ownsShaderModule, const std::vector<uint32_t>& spirv);
 	void initGeometryPipelineStates(const VkGraphicsPipelineCreateInfo* pCreateInfo,
 									const VkPipelineShaderStageCreateInfo* pVertexSS, VkPipelineCreationFeedback* pVertexFB,
