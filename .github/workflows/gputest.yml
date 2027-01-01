@@ -35,7 +35,8 @@ jobs:
           make ${{ matrix.platform }} ${{ matrix.args }} 2>&1 | tee build.log
       - name: Show errors
         if: failure()
-        run: grep -n 'error[: ]\|MVK.*warning:' build.log xcodebuild.log dependenciesbuild.log 2>/dev/null | sort -u -k2 | head -150
+        run: |
+          grep -n 'error[: ]\|MVK.*warning:' build.log xcodebuild.log dependenciesbuild.log 2>/dev/null | sort -u -k2 | head -150
       - name: Test
         if: matrix.name == 'macos-extended'
         run: |
