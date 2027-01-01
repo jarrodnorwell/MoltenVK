@@ -40,6 +40,7 @@ Released TBD
   - `VK_GOOGLE_user_type`
   - `VK_KHR_unified_image_layouts`
   - Fragment shaders with outputs that don't match the numeric type of the color attachment
+  - Push descriptor sets with more than 16 samplers in one shader stage
   - Shaders that use unsigned texel offsets when sampling or gathering from an image
 - Fix inconsistent image `memoryTypeBits` when `VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT` is used.
 - Fix shader stage interface matching of 16-bit floating point variables.

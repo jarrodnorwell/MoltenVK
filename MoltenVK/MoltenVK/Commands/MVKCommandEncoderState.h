@@ -502,10 +502,12 @@ public:
 	                        MVKDescriptorSet*const* sets,
 	                        uint32_t dynamicOffsetCount,
 	                        const uint32_t* dynamicOffsets);
+	/** Gets the push descriptor set on bindPoint ready to be written to. Returns null if the bind point isn't supported. */
+	MVKDescriptorSet* preparePushDescriptorSet(MVKCommandEncoder& mvkEncoder, VkPipelineBindPoint bindPoint, MVKDescriptorSetLayout* layout, uint32_t set);
 	/** Applies the given descriptor set writes to the push descriptor set on bindPoint. */
-	void pushDescriptorSet(VkPipelineBindPoint bindPoint, MVKPipelineLayout* layout, uint32_t set, uint32_t writeCount, const VkWriteDescriptorSet* writes);
+	void pushDescriptorSet(MVKCommandEncoder& mvkEncoder, VkPipelineBindPoint bindPoint, MVKPipelineLayout* layout, uint32_t set, uint32_t writeCount, const VkWriteDescriptorSet* writes);
 	/** Applies the given descriptor update template to the push descriptor to its specified bindPoint. */
-	void pushDescriptorSet(MVKDescriptorUpdateTemplate* updateTemplate, MVKPipelineLayout* layout, uint32_t set, const void* data);
+	void pushDescriptorSet(MVKCommandEncoder& mvkEncoder, MVKDescriptorUpdateTemplate* updateTemplate, MVKPipelineLayout* layout, uint32_t set, const void* data);
 	/** Binds the given vertex buffers to the Vulkan state, invalidating any necessary resources. */
 	void bindVertexBuffers(uint32_t firstBinding, MVKArrayRef<const MVKVertexMTLBufferBinding> buffers);
 	/** Binds the given index buffer to the Vulkan state, invalidating any necessary resources. */

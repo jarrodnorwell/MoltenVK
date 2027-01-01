@@ -1827,22 +1827,38 @@ MVKVulkanCommonEncoderState* MVKCommandEncoderState::getVkEncoderState(VkPipelin
 	}
 }
 
-void MVKCommandEncoderState::pushDescriptorSet(VkPipelineBindPoint bindPoint, MVKPipelineLayout* layout, uint32_t set, uint32_t writeCount, const VkWriteDescriptorSet* writes) {
-	assert(layout->pushDescriptor() == set);
-	if (MVKVulkanCommonEncoderState* state = getVkEncoderState(bindPoint)) [[likely]] {
-		MVKDescriptorSetLayout* dsl = layout->getDescriptorSetLayout(set);
-		state->ensurePushDescriptorSize(dsl->cpuSize());
-		mvkPushDescriptorSet(state->_pushDescriptor.cpuBuffer, dsl, writeCount, writes);
+MVKDescriptorSet* MVKCommandEncoderState::preparePushDescriptorSet(MVKCommandEncoder& mvkEncoder, VkPipelineBindPoint bindPoint, MVKDescriptorSetLayout* layout, uint32_t set) {
+	MVKVulkanCommonEncoderState* state = getVkEncoderState(bindPoint);
+	if (!state) [[unlikely]]
+		return nullptr;
+	state->ensurePushDescriptorSize(layout->cpuSize());
+#if MVK_USE_EXTENDED_FEATURES
+	if (layout->argBufMode() != MVKArgumentBufferMode::Off) {
+		const MVKMTLBufferAllocation* alloc = mvkEncoder.getTempMTLBuffer(layout->gpuSize());
+		mvkPreparePushDescriptorSet(&state->_pushDescriptor, layout, alloc->_mtlBuffer, alloc->_offset);
+		// The argument buffer has moved and its resources may have changed, so both need to be bound again.
+		applyToActiveMTLState(bindPoint, [set](auto& mtl){
+			for (MVKStageResourceBits& exists : mtl.exists()) {
+				exists.descriptorSetData.clear(set);
+			}
+		});
 	}
+#endif
+	return &state->_pushDescriptor;
 }
 
-void MVKCommandEncoderState::pushDescriptorSet(MVKDescriptorUpdateTemplate* updateTemplate, MVKPipelineLayout* layout, uint32_t set, const void* data) {
+void MVKCommandEncoderState::pushDescriptorSet(MVKCommandEncoder& mvkEncoder, VkPipelineBindPoint bindPoint, MVKPipelineLayout* layout, uint32_t set, uint32_t writeCount, const VkWriteDescriptorSet* writes) {
 	assert(layout->pushDescriptor() == set);
-	if (MVKVulkanCommonEncoderState* state = getVkEncoderState(updateTemplate->getBindPoint())) [[likely]] {
-		MVKDescriptorSetLayout* dsl = layout->getDescriptorSetLayout(set);
-		state->ensurePushDescriptorSize(dsl->cpuSize());
-		mvkPushDescriptorSetTemplate(state->_pushDescriptor.cpuBuffer, dsl, updateTemplate, data);
-	}
+	MVKDescriptorSetLayout* dsl = layout->getDescriptorSetLayout(set);
+	if (MVKDescriptorSet* dst = preparePushDescriptorSet(mvkEncoder, bindPoint, dsl, set)) [[likely]]
+		mvkPushDescriptorSet(dst, dsl, writeCount, writes);
+}
+
+void MVKCommandEncoderState::pushDescriptorSet(MVKCommandEncoder& mvkEncoder, MVKDescriptorUpdateTemplate* updateTemplate, MVKPipelineLayout* layout, uint32_t set, const void* data) {
+	assert(layout->pushDescriptor() == set);
+	MVKDescriptorSetLayout* dsl = layout->getDescriptorSetLayout(set);
+	if (MVKDescriptorSet* dst = preparePushDescriptorSet(mvkEncoder, updateTemplate->getBindPoint(), dsl, set)) [[likely]]
+		mvkPushDescriptorSetTemplate(dst, dsl, updateTemplate, data);
 }
 
 void MVKCommandEncoderState::bindVertexBuffers(uint32_t firstBinding, MVKArrayRef<const MVKVertexMTLBufferBinding> buffers) {

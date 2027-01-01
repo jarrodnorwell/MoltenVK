@@ -183,14 +183,56 @@ static bool mayDisableArgumentBuffers(MVKDevice* dev) {
 #endif
 }
 
+#if MVK_USE_EXTENDED_FEATURES
+/** Returns whether any single shader stage uses more textures or samplers from the layout than Metal can bind directly. */
+static bool exceedsDirectBindings(const VkDescriptorSetLayoutCreateInfo* pCreateInfo) {
+	for (uint32_t stage = 0; stage < kMVKShaderStageCount; stage++) {
+		VkShaderStageFlags vkStage = mvkVkShaderStageFlagsFromMVKShaderStage(static_cast<MVKShaderStage>(stage));
+		uint32_t textures = 0;
+		uint32_t samplers = 0;
+		for (uint32_t i = 0; i < pCreateInfo->bindingCount; i++) {
+			const VkDescriptorSetLayoutBinding& bind = pCreateInfo->pBindings[i];
+			if (!mvkIsAnyFlagEnabled(bind.stageFlags, vkStage))
+				continue;
+			switch (bind.descriptorType) {
+				case VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER:
+					textures += bind.descriptorCount;
+					samplers += bind.descriptorCount;
+					break;
+				case VK_DESCRIPTOR_TYPE_SAMPLER:
+					samplers += bind.descriptorCount;
+					break;
+				case VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE:
+				case VK_DESCRIPTOR_TYPE_STORAGE_IMAGE:
+				case VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER:
+				case VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER:
+				case VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT:
+					textures += bind.descriptorCount;
+					break;
+				default:
+					break;
+			}
+		}
+		if (samplers > kMVKMaxSamplerCount || textures > kMVKMaxTextureCount)
+			return true;
+	}
+	return false;
+}
+#endif
+
 /** Selects an argument buffer mode for the given device descriptor layout. */
 static MVKArgumentBufferMode pickArgumentBufferMode(MVKDevice* dev, const VkDescriptorSetLayoutCreateInfo* pCreateInfo) {
 	MVKArgumentBufferMode mode = pickArgumentBufferMode(dev);
 	if (mode == MVKArgumentBufferMode::Off) // The following checks only switch argument buffers off, so we can skip them if they're already off.
 		return mode;
-	// Push descriptors are always binding-based
-	if (mvkIsAnyFlagEnabled(pCreateInfo->flags, VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT))
-		return MVKArgumentBufferMode::Off;
+	// Push descriptors are binding-based
+	if (mvkIsAnyFlagEnabled(pCreateInfo->flags, VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT)) {
+#if MVK_USE_EXTENDED_FEATURES
+		// ...unless there are too many to bind, in which case they are written to a temporary argument buffer on each push.
+		if (!exceedsDirectBindings(pCreateInfo))
+#endif
+			return MVKArgumentBufferMode::Off;
+	}
 	auto* metalFeatures = dev->getPhysicalDevice()->getMetalFeatures();
 	bool useMac1ArgumentEncoders = dev->getPhysicalDevice()->isMacGPUFamily1() && metalFeatures->needsArgumentBufferEncoders;
 	bool isIntelGPU = useMac1ArgumentEncoders && dev->getPhysicalDevice()->isIntelGPU();
@@ -562,6 +604,11 @@ MVKDescriptorSetLayout* MVKDescriptorSetLayout::Create(MVKDevice* device, const 
 	bool hasAnyBindings = false;
 
 	MVKArgumentBufferMode argBufMode = pickArgumentBufferMode(device, pCreateInfo);
+#if MVK_USE_EXTENDED_FEATURES
+	if (argBufMode == MVKArgumentBufferMode::Off && exceedsDirectBindings(pCreateInfo))
+		MVKLogWarn("A descriptor set layout has more textures or samplers in one shader stage than Metal can bind directly, and Metal argument buffers are %s. Shaders that use them all will fail to compile.",
+				   device->getPhysicalDevice()->isUsingMetalArgumentBuffers() ? "not supported for this layout" : "disabled or not supported");
+#endif
 
 	for (uint32_t i = 0; i < pCreateInfo->bindingCount; i++) {
 		const VkDescriptorSetLayoutBinding& bind = pCreateInfo->pBindings[i];
@@ -1817,8 +1864,104 @@ void mvkUpdateDescriptorSetWithTemplate(VkDescriptorSet set, VkDescriptorUpdateT
 	}
 }
 
-void mvkPushDescriptorSet(void* dst, MVKDescriptorSetLayout* layout, uint32_t writeCount, const VkWriteDescriptorSet* pDescriptorWrites) {
-	assert(layout->argBufMode() == MVKArgumentBufferMode::Off);
+/**
+ * Writes the parts of the GPU buffer of a descriptor set that do not come from descriptor updates.
+ *
+ * `gpuBase` is the offset of the aux buffers in the set, and `bufferGPUAddress` is the address of the start of the MTLBuffer (only used in Metal3 mode).
+ */
+static void writeDescriptorSetFixedContent(MVKDescriptorSet* set, const MVKDescriptorSetLayout* mvkDSL, uint32_t gpuBase, uint64_t bufferGPUAddress) {
+	if (mvkDSL->numAuxOffsets() || mvkDSL->immutableSamplers().size() != 0) {
+		// Need to write aux buffer pointers and immutable samplers to GPU buffer
+		const uint32_t* indices = set->auxIndices;
+		uint32_t baseOffset = set->gpuBufferOffset;
+		switch (mvkDSL->argBufMode()) {
+			case MVKArgumentBufferMode::ArgEncoder: {
+				id<MTLBuffer> buffer = set->gpuBufferObject;
+				id<MTLArgumentEncoder> enc = set->argEnc->getEncoder();
+				std::lock_guard<std::mutex> guard(set->argEnc->_lock);
+				[enc setArgumentBuffer:buffer offset:baseOffset];
+				if (mvkDSL->needsSizeBuf())
+					[enc setBuffer:buffer offset:baseOffset + gpuBase atIndex:0];
+				for (const auto& binding : mvkDSL->bindings()) {
+					if (binding.gpuLayout == MVKDescriptorGPULayout::OutlinedData)
+						[enc setBuffer:buffer offset:baseOffset + indices[binding.auxIndex] atIndex:binding.argBufID];
+					if (binding.hasImmutableSamplers()) {
+						// SPIRV-Cross doesn't use constexpr samplers with argument buffers, so we need to bind them.
+						uint32_t count = binding.descriptorCount;
+						uint32_t base = binding.argBufID + descriptorTextureCount(binding.gpuLayout) * count;
+						MVKSampler*const* samp = &mvkDSL->immutableSamplers()[binding.immSamplerIndex];
+						for (uint32_t i = 0; i < count; i++)
+							[enc setSamplerState:samp[i]->getMTLSamplerState() atIndex:base + i];
+					}
+				}
+				break;
+			}
+			case MVKArgumentBufferMode::Metal3: {
+				uint64_t buffer = bufferGPUAddress + baseOffset;
+				char* base = set->gpuBuffer;
+				if (mvkDSL->needsSizeBuf())
+					*reinterpret_cast<uint64_t*>(base) = buffer + gpuBase;
+				for (const auto& binding : mvkDSL->bindings()) {
+					if (binding.gpuLayout == MVKDescriptorGPULayout::OutlinedData)
+						*reinterpret_cast<uint64_t*>(base + binding.gpuOffset) = buffer + indices[binding.auxIndex];
+					if (binding.hasImmutableSamplers()) {
+						// SPIRV-Cross doesn't use constexpr samplers with argument buffers, so we need to bind them.
+						uint32_t count = binding.descriptorCount;
+						MTLResourceID* write = reinterpret_cast<MTLResourceID*>(base + binding.gpuOffset) + descriptorTextureCount(binding.gpuLayout) * count;
+						MVKSampler*const* samp = &mvkDSL->immutableSamplers()[binding.immSamplerIndex];
+						for (uint32_t i = 0; i < count; i++)
+							write[i] = samp[i]->getMTLSamplerState().gpuResourceID;
+					}
+				}
+				break;
+			}
+			case MVKArgumentBufferMode::Off: {
+				assert(mvkDSL->numAuxOffsets() == 0); // Should not need aux offsets if there's no GPU buffers
+				break;
+			}
+		}
+	}
+}
+
+#if MVK_USE_EXTENDED_FEATURES
+void mvkPreparePushDescriptorSet(MVKDescriptorSet* set, const MVKDescriptorSetLayout* layout, id<MTLBuffer> buffer, NSUInteger offset) {
+	assert(layout->argBufMode() != MVKArgumentBufferMode::Off);
+	assert(!layout->isMainGPUBufferVariable() && "Push descriptor sets can't have variable descriptor counts");
+	const char* oldContent = set->gpuBuffer;
+	uint32_t oldSize = set->gpuBufferSize;
+	uint32_t size = layout->gpuSize();
+
+	set->layout = layout;
+	set->argEnc = layout->argBufMode() == MVKArgumentBufferMode::ArgEncoder ? &layout->getNonVariableArgumentEncoder() : nullptr;
+	set->auxIndices = layout->auxOffsets();
+	set->variableDescriptorCount = 0;
+	set->setGPUBuffer(buffer, [buffer contents], offset, size);
+
+	// Descriptors that are not pushed this time keep their values. Earlier draws may still be using the old buffer, so it can't be modified.
+	// Identical layouts have identical sizes. A different size means the layouts are incompatible, and nothing needs to be preserved.
+	if (oldContent && oldSize == size)
+		memcpy(set->gpuBuffer, oldContent, size);
+	else
+		memset(set->gpuBuffer, 0, size);
+
+	// Includes the addresses of the aux buffers, which have moved.
+	writeDescriptorSetFixedContent(set, layout, layout->gpuAuxBase(), layout->argBufMode() == MVKArgumentBufferMode::Metal3 ? buffer.gpuAddress : 0);
+}
+#endif
+
+/** Locks the argument encoder of the given push descriptor set if it has one, and points it at the set. */
+static id<MTLArgumentEncoder> beginPushDescriptorSet(MVKDescriptorSet* set, const MVKDescriptorSetLayout* layout, DescriptorSetWriteLockTracker& locks) {
+	if (layout->argBufMode() != MVKArgumentBufferMode::ArgEncoder)
+		return nil;
+	id<MTLArgumentEncoder> enc = set->argEnc->getEncoder();
+	locks.lockDst(set->argEnc);
+	[enc setArgumentBuffer:set->gpuBufferObject offset:set->gpuBufferOffset];
+	return enc;
+}
+
+void mvkPushDescriptorSet(MVKDescriptorSet* set, MVKDescriptorSetLayout* layout, uint32_t writeCount, const VkWriteDescriptorSet* pDescriptorWrites) {
+	DescriptorSetWriteLockTracker locks;
+	id<MTLArgumentEncoder> enc = beginPushDescriptorSet(set, layout, locks);
 	for (uint32_t i = 0; i < writeCount; i++) {
 		const VkWriteDescriptorSet& write = pDescriptorWrites[i];
 		MVKDescriptorUpdateSourceType type = getDescriptorUpdateSourceType(write.descriptorType);
@@ -1828,22 +1971,20 @@ void mvkPushDescriptorSet(void* dst, MVKDescriptorSetLayout* layout, uint32_t wr
 			continue;
 
 		const MVKDescriptorBinding* binding = layout->getBinding(write.dstBinding);
-		char* target = static_cast<char*>(dst) + binding->cpuOffset;
-		writeDescriptorSetCPUBufferDispatch(layout, *binding, target, src, stride, type, write.dstArrayElement, write.descriptorCount);
+		writeDescriptorSetBinding(layout, binding, set, enc, src, type, stride, write.dstArrayElement, write.descriptorCount);
 	}
 }
 
-void mvkPushDescriptorSetTemplate(void* dst, MVKDescriptorSetLayout* layout, MVKDescriptorUpdateTemplate* updateTemplate, const void* pData) {
-	assert(layout->argBufMode() == MVKArgumentBufferMode::Off);
-
+void mvkPushDescriptorSetTemplate(MVKDescriptorSet* set, MVKDescriptorSetLayout* layout, MVKDescriptorUpdateTemplate* updateTemplate, const void* pData) {
+	DescriptorSetWriteLockTracker locks;
+	id<MTLArgumentEncoder> enc = beginPushDescriptorSet(set, layout, locks);
 	for (uint32_t i = 0; i < updateTemplate->getNumberOfEntries(); i++) {
 		const VkDescriptorUpdateTemplateEntry* pEntry = updateTemplate->getEntry(i);
 		const char* pCurData = static_cast<const char*>(pData) + pEntry->offset;
 
 		const MVKDescriptorBinding* binding = layout->getBinding(pEntry->dstBinding);
 		MVKDescriptorUpdateSourceType type = getDescriptorUpdateSourceType(pEntry->descriptorType);
-		char* target = static_cast<char*>(dst) + binding->cpuOffset;
-		writeDescriptorSetCPUBufferDispatch(layout, *binding, target, pCurData, pEntry->stride, type, pEntry->dstArrayElement, pEntry->descriptorCount);
+		writeDescriptorSetBinding(layout, binding, set, enc, pCurData, type, pEntry->stride, pEntry->dstArrayElement, pEntry->descriptorCount);
 	}
 }
 
@@ -2145,57 +2286,7 @@ VkResult MVKDescriptorPool::initDescriptorSet(MVKDescriptorSetLayout* mvkDSL, ui
 	if (set->gpuBuffer)
 		memset(set->gpuBuffer, 0, gpuSize);
 
-	if (mvkDSL->numAuxOffsets() || mvkDSL->immutableSamplers().size() != 0) {
-		// Need to write aux buffer pointers and immutable samplers to GPU buffer
-		const uint32_t* indices = set->auxIndices;
-		uint32_t baseOffset = set->gpuBufferOffset;
-		switch (mvkDSL->argBufMode()) {
-			case MVKArgumentBufferMode::ArgEncoder: {
-				id<MTLBuffer> buffer = _gpuBufferObject;
-				id<MTLArgumentEncoder> enc = argenc->getEncoder();
-				std::lock_guard<std::mutex> guard(argenc->_lock);
-				[enc setArgumentBuffer:buffer offset:baseOffset];
-				if (mvkDSL->needsSizeBuf())
-					[enc setBuffer:buffer offset:baseOffset + gpuBase atIndex:0];
-				for (const auto& binding : mvkDSL->bindings()) {
-					if (binding.gpuLayout == MVKDescriptorGPULayout::OutlinedData)
-						[enc setBuffer:buffer offset:baseOffset + indices[binding.auxIndex] atIndex:binding.argBufID];
-					if (binding.hasImmutableSamplers()) {
-						// SPIRV-Cross doesn't use constexpr samplers with argument buffers, so we need to bind them.
-						uint32_t count = binding.descriptorCount;
-						uint32_t base = binding.argBufID + descriptorTextureCount(binding.gpuLayout) * count;
-						MVKSampler*const* samp = &mvkDSL->immutableSamplers()[binding.immSamplerIndex];
-						for (uint32_t i = 0; i < count; i++)
-							[enc setSamplerState:samp[i]->getMTLSamplerState() atIndex:base + i];
-					}
-				}
-				break;
-			}
-			case MVKArgumentBufferMode::Metal3: {
-				uint64_t buffer = _gpuBufferGPUAddress + baseOffset;
-				char* base = set->gpuBuffer;
-				if (mvkDSL->needsSizeBuf())
-					*reinterpret_cast<uint64_t*>(base) = buffer + gpuBase;
-				for (const auto& binding : mvkDSL->bindings()) {
-					if (binding.gpuLayout == MVKDescriptorGPULayout::OutlinedData)
-						*reinterpret_cast<uint64_t*>(base + binding.gpuOffset) = buffer + indices[binding.auxIndex];
-					if (binding.hasImmutableSamplers()) {
-						// SPIRV-Cross doesn't use constexpr samplers with argument buffers, so we need to bind them.
-						uint32_t count = binding.descriptorCount;
-						MTLResourceID* write = reinterpret_cast<MTLResourceID*>(base + binding.gpuOffset) + descriptorTextureCount(binding.gpuLayout) * count;
-						MVKSampler*const* samp = &mvkDSL->immutableSamplers()[binding.immSamplerIndex];
-						for (uint32_t i = 0; i < count; i++)
-							write[i] = samp[i]->getMTLSamplerState().gpuResourceID;
-					}
-				}
-				break;
-			}
-			case MVKArgumentBufferMode::Off: {
-				assert(mvkDSL->numAuxOffsets() == 0); // Should not need aux offsets if there's no GPU buffers
-				break;
-			}
-		}
-	}
+	writeDescriptorSetFixedContent(set, mvkDSL, gpuBase, _gpuBufferGPUAddress);
 
 	return VK_SUCCESS;
 }

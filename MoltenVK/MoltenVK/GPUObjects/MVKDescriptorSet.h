@@ -623,10 +623,18 @@ void mvkUpdateDescriptorSetWithTemplate(VkDescriptorSet descriptorSet,
 										VkDescriptorUpdateTemplate updateTemplate,
 										const void* pData);
 
-/** Updates the resource bindings in the given descriptor set with the given writes, ignoring their dstSet parameter and using the given dst cpu buffer instead. */
-void mvkPushDescriptorSet(void* dst, MVKDescriptorSetLayout* layout,
+#if MVK_USE_EXTENDED_FEATURES
+/**
+ * Moves a push descriptor set that uses an argument buffer to new memory, keeping its current descriptors.
+ * Call before each push, because earlier draws may still be using the current memory.
+ */
+void mvkPreparePushDescriptorSet(MVKDescriptorSet* set, const MVKDescriptorSetLayout* layout, id<MTLBuffer> buffer, NSUInteger offset);
+#endif
+
+/** Updates the resource bindings in the given descriptor set with the given writes, ignoring their dstSet parameter. */
+void mvkPushDescriptorSet(MVKDescriptorSet* set, MVKDescriptorSetLayout* layout,
                           uint32_t writeCount, const VkWriteDescriptorSet* pDescriptorWrites);
 
 /** Updates the resource bindings in the given descriptor set with the given template. */
-void mvkPushDescriptorSetTemplate(void* dst, MVKDescriptorSetLayout* layout,
+void mvkPushDescriptorSetTemplate(MVKDescriptorSet* set, MVKDescriptorSetLayout* layout,
                                   MVKDescriptorUpdateTemplate* updateTemplate, const void* pData);
