@@ -151,6 +151,14 @@ public:
 		return id;
 	}
 
+	uint32_t addConstantComposite(uint32_t type, const Words& elements) {
+		uint32_t id = newID();
+		Words w = { type, id };
+		w.insert(w.end(), elements.begin(), elements.end());
+		addGlobal(id, { spv::OpConstantComposite, w });
+		return id;
+	}
+
 	uint32_t addPointerType(spv::StorageClass storage, uint32_t type) {
 		return addType(spv::OpTypePointer, { uint32_t(storage), type });
 	}
@@ -1351,6 +1359,129 @@ int32_t lowerFragmentPrimitiveID(const Words& spirv, const string& entryPoint, c
 	return location;
 }
 
+
+#pragma mark -
+#pragma mark Texel offsets
+
+/** Returns the index of the optional image operands mask within the words that follow the opcode, or zero if there are none. */
+static uint32_t getImageOperandsIndex(uint32_t op) {
+	switch (op) {
+		case spv::OpImageSampleImplicitLod:
+		case spv::OpImageSampleExplicitLod:
+		case spv::OpImageSampleProjImplicitLod:
+		case spv::OpImageSampleProjExplicitLod:
+		case spv::OpImageSparseSampleImplicitLod:
+		case spv::OpImageSparseSampleExplicitLod:
+			return 4;
+		case spv::OpImageSampleDrefImplicitLod:
+		case spv::OpImageSampleDrefExplicitLod:
+		case spv::OpImageSampleProjDrefImplicitLod:
+		case spv::OpImageSampleProjDrefExplicitLod:
+		case spv::OpImageGather:
+		case spv::OpImageDrefGather:
+		case spv::OpImageSparseSampleDrefImplicitLod:
+		case spv::OpImageSparseSampleDrefExplicitLod:
+		case spv::OpImageSparseGather:
+		case spv::OpImageSparseDrefGather:
+			return 5;
+		default:
+			return 0;
+	}
 }
 
-#endif // MVK_USE_EXTENDED_FEATURES
+static constexpr uint32_t kTexelOffsetOperands = (uint32_t(spv::ImageOperandsConstOffsetMask) |
+												  uint32_t(spv::ImageOperandsOffsetMask) |
+												  uint32_t(spv::ImageOperandsConstOffsetsMask));
+
+/** Returns the signed equivalent of a type made of unsigned integers, or zero if the type is anything else. */
+static uint32_t getSignedType(SPIRVModule& m, uint32_t type) {
+	auto* g = m.getGlobal(type);
+	if ( !g ) { return 0; }
+	Instruction inst = *g;		// Copy, because adding types can move the original
+	if (inst.op == spv::OpTypeInt) { return inst.words[2] ? 0 : m.intType(inst.words[1]); }
+	if (inst.op != spv::OpTypeVector && inst.op != spv::OpTypeArray) { return 0; }
+	uint32_t elemType = getSignedType(m, inst.words[1]);
+	return elemType ? m.addType(inst.op, { elemType, inst.words[2] }) : 0;
+}
+
+/** Returns the signed equivalent of an unsigned constant, or zero if it is not an unsigned constant with a known value. */
+static uint32_t getSignedConstant(SPIRVModule& m, uint32_t id) {
+	auto* g = m.getGlobal(id);
+	if ( !g || (g->op != spv::OpConstant && g->op != spv::OpConstantNull && g->op != spv::OpConstantComposite) ) { return 0; }
+	Instruction inst = *g;
+	uint32_t type = getSignedType(m, inst.words[0]);
+	if ( !type ) { return 0; }
+	if (inst.op == spv::OpConstantNull) { return m.addConstantNull(type); }
+	if (inst.op == spv::OpConstant) { return inst.words.size() == 3 ? m.addConstant(type, inst.words[2]) : 0; }
+	Words elems;
+	for (size_t i = 2; i < inst.words.size(); i++) {
+		uint32_t elem = getSignedConstant(m, inst.words[i]);
+		if ( !elem ) { return 0; }
+		elems.push_back(elem);
+	}
+	return m.addConstantComposite(type, elems);
+}
+
+void makeTexelOffsetsSigned(vector<uint32_t>& spirv) {
+	// Few shaders use texel offsets, so check for them before parsing the module.
+	bool hasOffsets = false;
+	for (size_t i = 5; i < spirv.size() && !hasOffsets; ) {
+		uint32_t len = spirv[i] >> spv::WordCountShift;
+		if (len == 0) { return; }
+		uint32_t opsIdx = getImageOperandsIndex(spirv[i] & spv::OpCodeMask);
+		if (opsIdx && opsIdx + 1 < len && i + len <= spirv.size()) { hasOffsets = spirv[i + 1 + opsIdx] & kTexelOffsetOperands; }
+		i += len;
+	}
+	if ( !hasOffsets ) { return; }
+
+	SPIRVModule m;
+	if ( !m.parse(spirv) ) { return; }
+
+	bool wasChanged = false;
+	unordered_map<uint32_t, uint32_t> resultTypes;
+	vector<Instruction> code;
+	code.reserve(m.functions.size());
+	for (auto& inst : m.functions) {
+		uint32_t opsIdx = getImageOperandsIndex(inst.op);
+		if (opsIdx && opsIdx < inst.words.size() && (inst.words[opsIdx] & kTexelOffsetOperands)) {
+			// The operands follow the mask in the order of their mask bits. Those before the offset are Bias, Lod and Grad.
+			uint32_t mask = inst.words[opsIdx];
+			uint32_t offIdx = opsIdx + 1;
+			if (mask & spv::ImageOperandsBiasMask) { offIdx += 1; }
+			if (mask & spv::ImageOperandsLodMask) { offIdx += 1; }
+			if (mask & spv::ImageOperandsGradMask) { offIdx += 2; }
+			if (offIdx < inst.words.size()) {
+				uint32_t offset = inst.words[offIdx];
+				uint32_t signedOffset = getSignedConstant(m, offset);
+				if ( !signedOffset && !(mask & spv::ImageOperandsConstOffsetsMask) ) {
+					auto* g = m.getGlobal(offset);
+					auto it = resultTypes.find(offset);
+					uint32_t type = g ? g->words[0] : (it != resultTypes.end() ? it->second : 0);
+					uint32_t signedType = getSignedType(m, type);
+					if (signedType) {
+						signedOffset = m.newID();
+						code.push_back({ spv::OpBitcast, { signedType, signedOffset, offset } });
+					}
+				}
+				if (signedOffset) {
+					inst.words[offIdx] = signedOffset;
+					wasChanged = true;
+				}
+			}
+		}
+		// Only instructions with a result start with a type.
+		if (inst.words.size() >= 2) {
+			auto* type = m.getGlobal(inst.words[0]);
+			if (type && (type->op == spv::OpTypeInt || type->op == spv::OpTypeVector)) { resultTypes[inst.words[1]] = inst.words[0]; }
+		}
+		code.push_back(std::move(inst));
+	}
+	if (wasChanged) {
+		m.functions = std::move(code);
+		spirv = m.serialize();
+	}
+}
+
+}
+
+#endif	// MVK_USE_EXTENDED_FEATURES

@@ -39,6 +39,7 @@ Released TBD
   - `VK_GOOGLE_surfaceless_query`
   - `VK_GOOGLE_user_type`
   - `VK_KHR_unified_image_layouts`
+  - Shaders that use unsigned texel offsets when sampling or gathering from an image
 - Fix inconsistent image `memoryTypeBits` when `VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT` is used.
 - Fix shader stage interface matching of 16-bit floating point variables.
 - Fix spurious warning about blending on attachment formats that do not support it.

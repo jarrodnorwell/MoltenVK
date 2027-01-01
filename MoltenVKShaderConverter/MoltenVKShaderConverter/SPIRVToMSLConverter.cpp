@@ -17,6 +17,7 @@
  */
 
 #include "SPIRVToMSLConverter.h"
+#include "SPIRVGeometryLowering.h"
 #include "MVKCommonEnvironment.h"
 #include "MVKStrings.h"
 #include "FileSupport.h"
@@ -264,6 +265,10 @@ MVK_PUBLIC_SYMBOL void SPIRVToMSLConverter::setSPIRV(const uint32_t* spirvCode, 
 	for (size_t i = 0; i < length; i++) {
 		_spirv.push_back(spirvCode[i]);
 	}
+
+#if MVK_USE_EXTENDED_FEATURES
+	makeTexelOffsetsSigned(_spirv);
+#endif
 }
 
 MVK_PUBLIC_SYMBOL bool SPIRVToMSLConverter::convert(SPIRVToMSLConversionConfiguration& shaderConfig,

@@ -161,5 +161,11 @@ namespace mvk {
 	int32_t lowerFragmentPrimitiveID(const std::vector<uint32_t>& spirv, const std::string& entryPoint,
 									 const SPIRVGeometryLayout& layout, std::vector<uint32_t>& outSPIRV);
 
+	/**
+	 * SPIR-V allows the texel offsets of image instructions to be unsigned, but Metal requires them to be signed.
+	 * Replaces any unsigned texel offsets with equivalent signed values.
+	 */
+	void makeTexelOffsetsSigned(std::vector<uint32_t>& spirv);
+
 }
 #endif
