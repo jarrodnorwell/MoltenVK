@@ -1,0 +1,49 @@
+name: Emulation test
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macos-extended, platform: macos, args: "MVK_USE_EXTENDED_FEATURES=1" }
+          - { name: ios-extended, platform: ios, args: "MVK_USE_EXTENDED_FEATURES=1" }
+          - { name: macos-default, platform: macos, args: "" }
+    name: ${{ matrix.name }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - id: prep
+        run: echo "XCODE_VERSION=$(xcodebuild -version | tr '\t\r\n ' '_')_" >> $GITHUB_OUTPUT
+      - id: cache
+        uses: actions/cache@v3
+        with:
+          path: |
+            External/build
+            !External/build/Intermediates
+          key: ${{ runner.os }}-${{ steps.prep.outputs.XCODE_VERSION }}-all-${{ hashFiles('fetchDependencies','ExternalRevisions/**','ExternalDependencies.xcodeproj/**','Scripts/**') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ steps.prep.outputs.XCODE_VERSION }}-all-
+            ${{ runner.os }}-
+      - run: |
+          if [ -d External/build ]; then ./fetchDependencies --none; else ./fetchDependencies --${{ matrix.platform }}; fi
+      - name: Build
+        run: |
+          set -o pipefail
+          make ${{ matrix.platform }} ${{ matrix.args }} 2>&1 | tee build.log
+      - name: Show errors
+        if: failure()
+        run: grep -n 'error[: ]\|MVK.*warning:' build.log xcodebuild.log dependenciesbuild.log 2>/dev/null | sort -u -k2 | head -150
+      - name: Test
+        if: matrix.name == 'macos-extended'
+        run: |
+          L=$(find Package/Release -name libMoltenVK.dylib | grep -i macos | head -1)
+          cd Scripts/gputest && gunzip -k ref.bin.gz
+          clang++ -std=c++17 -w -g -I../../External/Vulkan-Headers/include main.cpp "../../$L" -o t
+          D=$(cd "$(dirname "../../$L")" && pwd); install_name_tool -change @rpath/libMoltenVK.dylib "$D/libMoltenVK.dylib" t
+          export MVK_CONFIG_LOG_LEVEL=2
+          R=0; ./t cmp ref.bin || R=1
+          echo "=== with validation"; MTL_DEBUG_LAYER=1 MTL_DEBUG_LAYER_ERROR_MODE=nslog ./t cmp ref.bin || R=1
+          exit $R
