@@ -6,11 +6,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: macos-extended, platform: macos, args: "MVK_USE_EXTENDED_FEATURES=1" }
-          - { name: ios-extended, platform: ios, args: "MVK_USE_EXTENDED_FEATURES=1" }
-          - { name: macos-default, platform: macos, args: "" }
+          - { name: macos-extended, os: macos-latest, platform: macos, args: "MVK_USE_EXTENDED_FEATURES=1" }
+          - { name: macos-extended-15, os: macos-15, platform: macos, args: "MVK_USE_EXTENDED_FEATURES=1" }
+          - { name: ios-extended, os: macos-15, platform: ios, args: "MVK_USE_EXTENDED_FEATURES=1" }
+          - { name: macos-default, os: macos-latest, platform: macos, args: "" }
     name: ${{ matrix.name }}
-    runs-on: macos-latest
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -26,7 +27,6 @@ jobs:
           key: ${{ runner.os }}-${{ steps.prep.outputs.XCODE_VERSION }}-all-${{ hashFiles('fetchDependencies','ExternalRevisions/**','ExternalDependencies.xcodeproj/**','Scripts/**') }}
           restore-keys: |
             ${{ runner.os }}-${{ steps.prep.outputs.XCODE_VERSION }}-all-
-            ${{ runner.os }}-
       - run: |
           if [ -d External/build ]; then ./fetchDependencies --none; else ./fetchDependencies --${{ matrix.platform }}; fi
       - name: Build
@@ -38,7 +38,7 @@ jobs:
         run: |
           grep -n 'error[: ]\|MVK.*warning:' build.log xcodebuild.log dependenciesbuild.log 2>/dev/null | sort -u -k2 | head -150
       - name: Test
-        if: matrix.name == 'macos-extended'
+        if: startsWith(matrix.name, 'macos-extended')
         run: |
           L=$(find Package/Release -name libMoltenVK.dylib | grep -i macos | head -1)
           cd Scripts/gputest && gunzip -k ref.bin.gz
