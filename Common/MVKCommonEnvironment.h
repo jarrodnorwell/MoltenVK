@@ -125,6 +125,12 @@ extern "C" {
 #	define MVK_USE_EXTENDED_FEATURES		0
 #endif
 
+/**
+ * Identifies how MVK_USE_EXTENDED_FEATURES converts shaders. Increase this whenever the converted
+ * shaders change, so that shaders stored in the pipeline cache by earlier builds are not reused.
+ */
+#define MVK_EXTENDED_FEATURES_REVISION		2
+
 /** Directive to identify public symbols. */
 #define MVK_PUBLIC_SYMBOL    __attribute__((visibility("default"))) __attribute__((used))
 

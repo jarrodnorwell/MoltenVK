@@ -841,6 +841,9 @@ void MVKInstance::logVersions() {
 			   mvkGetVulkanVersionString(getMVKConfig().apiVersionToAdvertise).c_str(),
 			   allExtns.getEnabledCount(),
 			   allExtns.enabledNamesString("\n\t", true).c_str());
+#if MVK_USE_EXTENDED_FEATURES
+	MVKLogInfo("MoltenVK was built with MVK_USE_EXTENDED_FEATURES (revision %d).", MVK_EXTENDED_FEATURES_REVISION);
+#endif
 }
 
 VkResult MVKInstance::verifyLayers(uint32_t count, const char* const* names) {

@@ -42,7 +42,7 @@ jobs:
         run: |
           L=$(find Package/Release -name libMoltenVK.dylib | grep -i macos | head -1)
           cd Scripts/gputest && gunzip -k ref.bin.gz
-          clang++ -std=c++17 -w -g -I../../External/Vulkan-Headers/include main.cpp "../../$L" -o t
+          clang++ -std=c++17 -w -g -I../../External/Vulkan-Headers/include main.cpp "../../$L" -Wl,-headerpad_max_install_names -o t
           D=$(cd "$(dirname "../../$L")" && pwd); install_name_tool -change @rpath/libMoltenVK.dylib "$D/libMoltenVK.dylib" t
           export MVK_CONFIG_LOG_LEVEL=2
           R=0; ./t cmp ref.bin || R=1
